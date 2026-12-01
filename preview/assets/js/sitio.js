@@ -13,22 +13,19 @@
   $$('[data-wa]').forEach((a) => (a.href = c.whatsapp));
   $('#anio').textContent = new Date().getFullYear();
 
-  /* ===== Barra superior: un mensaje a la vez ===== */
-  const barra = $$('#barraRota span');
-  let iBarra = 0;
-  if (!reducir && barra.length > 1) setInterval(() => {
-    const prev = barra[iBarra];
-    prev.classList.replace('activa', 'sale');
-    setTimeout(() => prev.classList.remove('sale'), 700);
-    iBarra = (iBarra + 1) % barra.length; barra[iBarra].classList.add('activa');
-  }, 3600);
+  /* ===== Cinta superior en movimiento, duplicada para el bucle continuo ===== */
+  const frases = ['Respuesta rápida y sin compromiso', 'Valledupar · Cesar', 'Asesoría personalizada', 'Abogados y contadores en un mismo equipo',
+    'Acompañamiento en todo su proceso', 'Atención virtual en todo el país', 'Le decimos con franqueza sus posibilidades'];
+  const sep = '<span class="sep" aria-hidden="true">✦</span>';
+  const bloque = frases.map((t) => `<span>${esc(t)}</span>`).join(sep) + sep;
+  $('#marquesina').innerHTML = bloque + `<span aria-hidden="true" style="display:contents">${bloque}</span>`;
 
   /* ===== Hero: "Defendemos su ___" sincronizado con las áreas ===== */
   const palabraArea = { familia: 'familia', laboral: 'trabajo', tributario: 'empresa', penal: 'libertad', civil: 'patrimonio', 'seguridad-social': 'pensión' };
-  const rota = $('#rota'), heroAreas = $('#heroAreas');
+  const rota = $('#rota'), rayas = $('#heroRayas');
   rota.innerHTML = L.areas.map((a) => `<b>${[...(palabraArea[a.id] || a.corto.toLowerCase())].map((ch, i) => `<i style="--i:${i}">${esc(ch)}</i>`).join('')}</b>`).join('');
-  heroAreas.innerHTML = L.areas.map((a, i) => `<a href="#area-${a.id}"><span class="ha-barra"></span><small>${String(i + 1).padStart(2, '0')}</small>${esc(a.corto)}</a>`).join('');
-  const palabrasR = $$('b', rota), tabs = $$('a', heroAreas);
+  rayas.innerHTML = L.areas.map(() => '<i></i>').join('');
+  const palabrasR = $$('b', rota), tabs = $$('i', rayas);
   let iArea = -1, pausa = false, temp;
   const mostrarArea = (n) => {
     if (n === iArea) return;
@@ -36,17 +33,12 @@
     tabs.forEach((t, j) => t.classList.toggle('activa', j === n));
     iArea = n;
     rota.style.width = palabrasR[n].offsetWidth + 'px';
-    if (heroAreas.scrollWidth > heroAreas.clientWidth) heroAreas.scrollTo({ left: tabs[n].offsetLeft - 16, behavior: 'smooth' });
   };
   const ciclo = () => { clearTimeout(temp); temp = setTimeout(() => { if (!pausa) mostrarArea((iArea + 1) % L.areas.length); ciclo(); }, 3200); };
   mostrarArea(0); if (!reducir) ciclo();
   const medirRota = () => (rota.style.width = palabrasR[iArea].offsetWidth + 'px');
   if (document.fonts) document.fonts.ready.then(medirRota);
   addEventListener('resize', medirRota);
-  tabs.forEach((t, j) => {
-    t.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse') return; pausa = true; heroAreas.classList.add('pausa'); mostrarArea(j); });
-    t.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; pausa = false; heroAreas.classList.remove('pausa'); ciclo(); });
-  });
 
   /* ===== Cifras: anillo por segmentos (uno por profesional o por área); 0 = anillo continuo ===== */
   const arco = (a0, a1, r) => {
@@ -231,7 +223,7 @@
   /* ===== Equipo: espacios reservados (aquí nunca se usan fotos de stock) ===== */
   const silueta = '<svg viewBox="0 0 120 140" aria-hidden="true"><circle cx="60" cy="48" r="24"/><path d="M14 140c2-30 22-50 46-50s44 20 46 50z"/></svg>';
   $('#equipoLista').innerHTML = L.equipo.map((m, i) => `<li class="miembro revelar">
-      <div class="miembro-foto">${silueta}
+      <div class="miembro-foto${m.foto ? ' con-foto' : ''}">${m.foto ? `<img src="${esc(m.foto)}" alt="${esc(m.nombre)}" loading="lazy">` : silueta}
         <div class="miembro-capa"><button type="button" class="btn btn-claro btn-sm" data-perfil="${i}">Ver perfil</button></div></div>
       <div class="miembro-texto"><h3>${esc(m.nombre)}</h3><p class="cargo">${esc(m.cargo)}</p>${m.especialidad ? `<p class="esp">${esc(m.especialidad)}</p>` : ''}</div></li>`).join('');
   $('#equipoLista').addEventListener('click', (e) => {
@@ -240,7 +232,7 @@
     const corte = partes.length > 2 ? partes.length - 2 : partes.length - 1;
     $('#perfilBarra').textContent = 'Conozca a ' + partes[0];
     $('#perfilCuerpo').innerHTML = `<div class="perfil-top">
-        <div class="perfil-foto">${silueta}</div>
+        <div class="perfil-foto${m.foto ? ' con-foto' : ''}">${m.foto ? `<img src="${esc(m.foto)}" alt="${esc(m.nombre)}">` : silueta}</div>
         <div class="perfil-txt">
           <p class="perfil-eyebrow">${esc(m.cargo)}</p>
           <h2 id="perfilTitulo">${esc(partes.slice(0, corte).join(' '))} <span>${esc(partes.slice(corte).join(' '))}</span></h2>

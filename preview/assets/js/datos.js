@@ -46,10 +46,10 @@
     { t: 'Le acompañamos siempre', d: 'Atención virtual permanente para clientes nuevos y antiguos.' },
   ];
 
-  // Equipo según el cuestionario. Aún no hay fotografías oficiales (la firma las tomará).
+  // Equipo según el cuestionario. Fotos oficiales en assets/img/fotos (las que faltan muestran una silueta).
   const equipo = [
     { nombre: 'Gustavo Andrés Chaves Calderón', cargo: 'Abogado · Socio fundador', especialidad: 'Derecho civil, de familia, laboral y seguridad social',
-      bio: 'Fundó Litigar con un servicio de atención personalizada.' },
+      bio: 'Fundó Litigar con un servicio de atención personalizada.', foto: 'assets/img/fotos/gustavo-brazos.jpg' },
     { nombre: 'Luis David Mieles Castilla', cargo: 'Contador · Socio directivo', especialidad: 'Área contable y tributaria',
       bio: 'Se unió al socio fundador para ofrecer una firma de abogados y contadores que no deja de lado la humanización del servicio.' },
     { nombre: 'Laura Patricia Barros Córdoba', cargo: 'Abogada auxiliar asociada', especialidad: '', bio: '' },

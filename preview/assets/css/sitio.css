@@ -1031,3 +1031,31 @@ h2 { font-size: clamp(1.5rem, 2.7vw, 2.25rem); font-weight: 700; text-transform:
 .odo-col { display: inline-block; height: 1em; overflow: hidden; }
 .odo-col > span { display: flex; flex-direction: column; }
 .odo-col i { display: block; height: 1em; font-style: normal; }
+
+/* ---------- Fotos oficiales de la firma ---------- */
+.hero { background: var(--noche); }
+.hero-foto { left: auto; width: min(50%, 780px); }
+.hero-foto { -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%); mask-image: linear-gradient(90deg, transparent 0%, #000 45%); }
+.hero-foto img { object-position: 50% 18%; }
+.hero-foto::after { background: linear-gradient(0deg, rgba(8, 17, 30, .95) 0%, transparent 38%); }
+.firma2-foto img { object-position: 40% 20%; }
+.articulos-cabeza { background: var(--noche); }
+.articulos-cabeza > img { left: auto; width: 55%; object-position: 50% 20%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%); mask-image: linear-gradient(90deg, transparent, #000 45%); }
+@media (max-width: 640px) { .articulos-cabeza > img { width: 100%; -webkit-mask-image: none; mask-image: none; } }
+.contacto-foto img { object-position: 50% 22%; }
+.miembro-foto.con-foto img, .perfil-foto.con-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 16%; transition: transform .8s var(--ease); }
+.miembro:hover .miembro-foto.con-foto img { transform: scale(1.04); }
+.perfil-foto.con-foto img { animation: perfil-sube .9s .15s var(--ease) both; }
+@media (max-width: 1000px) {
+  .hero-foto { width: 100%; }
+  .hero-foto { -webkit-mask-image: none; mask-image: none; }
+  .hero-foto img { object-position: 60% 12%; opacity: .55; }
+  .hero-foto::after { background: linear-gradient(0deg, rgba(8, 17, 30, .97) 25%, rgba(8, 17, 30, .45) 70%, rgba(8, 17, 30, .3) 100%); }
+}
+
+/* ---------- Hero: rayitas que acompañan la palabra que cambia ---------- */
+.hero-in { padding-bottom: clamp(56px, 8vh, 96px); }
+.hero-rayas { display: flex; gap: 12px; margin-top: 40px; animation-delay: .8s; }
+.hero-rayas i { display: block; width: 34px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .35); transition: background .5s var(--ease), width .5s var(--ease); }
+.hero-rayas i.activa { width: 46px; background: var(--oro); }
+.marquesina { border-bottom: 1px solid rgba(201, 164, 76, .25); }
