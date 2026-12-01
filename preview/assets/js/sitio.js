@@ -13,10 +13,56 @@
   $$('[data-wa]').forEach((a) => (a.href = c.whatsapp));
   $('#anio').textContent = new Date().getFullYear();
 
-  // Marquesina: áreas y teléfono, duplicada para el bucle continuo
-  const sep = '<span class="sep" aria-hidden="true">✦</span>';
-  const bloque = ['Consulta inicial', ...L.areas.map((a) => a.corto), c.telefonos[0]].map((t) => `<span>${esc(t)}</span>`).join(sep) + sep;
-  $('#marquesina').innerHTML = bloque + `<span aria-hidden="true" style="display:contents">${bloque}</span>`;
+  /* ===== Barra superior: un mensaje a la vez ===== */
+  const barra = $$('#barraRota span');
+  let iBarra = 0;
+  if (!reducir && barra.length > 1) setInterval(() => {
+    const prev = barra[iBarra];
+    prev.classList.replace('activa', 'sale');
+    setTimeout(() => prev.classList.remove('sale'), 700);
+    iBarra = (iBarra + 1) % barra.length; barra[iBarra].classList.add('activa');
+  }, 3600);
+
+  /* ===== Hero: "Defendemos su ___" sincronizado con las áreas ===== */
+  const palabraArea = { familia: 'familia', laboral: 'trabajo', tributario: 'empresa', penal: 'libertad', civil: 'patrimonio', 'seguridad-social': 'pensión' };
+  const rota = $('#rota'), heroAreas = $('#heroAreas');
+  rota.innerHTML = L.areas.map((a) => `<b>${[...(palabraArea[a.id] || a.corto.toLowerCase())].map((ch, i) => `<i style="--i:${i}">${esc(ch)}</i>`).join('')}</b>`).join('');
+  heroAreas.innerHTML = L.areas.map((a, i) => `<a href="#area-${a.id}"><span class="ha-barra"></span><small>${String(i + 1).padStart(2, '0')}</small>${esc(a.corto)}</a>`).join('');
+  const palabrasR = $$('b', rota), tabs = $$('a', heroAreas);
+  let iArea = -1, pausa = false, temp;
+  const mostrarArea = (n) => {
+    if (n === iArea) return;
+    palabrasR.forEach((b, j) => { b.classList.toggle('activa', j === n); b.classList.toggle('sale', j === iArea); });
+    tabs.forEach((t, j) => t.classList.toggle('activa', j === n));
+    iArea = n;
+    rota.style.width = palabrasR[n].offsetWidth + 'px';
+    if (heroAreas.scrollWidth > heroAreas.clientWidth) heroAreas.scrollTo({ left: tabs[n].offsetLeft - 16, behavior: 'smooth' });
+  };
+  const ciclo = () => { clearTimeout(temp); temp = setTimeout(() => { if (!pausa) mostrarArea((iArea + 1) % L.areas.length); ciclo(); }, 3200); };
+  mostrarArea(0); if (!reducir) ciclo();
+  const medirRota = () => (rota.style.width = palabrasR[iArea].offsetWidth + 'px');
+  if (document.fonts) document.fonts.ready.then(medirRota);
+  addEventListener('resize', medirRota);
+  tabs.forEach((t, j) => {
+    t.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse') return; pausa = true; heroAreas.classList.add('pausa'); mostrarArea(j); });
+    t.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; pausa = false; heroAreas.classList.remove('pausa'); ciclo(); });
+  });
+
+  /* ===== Cifras: anillo por segmentos (uno por profesional o por área); 0 = anillo continuo ===== */
+  const arco = (a0, a1, r) => {
+    const p = (a) => [60 + r * Math.cos((a - 90) * Math.PI / 180), 60 + r * Math.sin((a - 90) * Math.PI / 180)].map((v) => v.toFixed(2)).join(' ');
+    return `M${p(a0)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${p(a1)}`;
+  };
+  $$('.c3').forEach((c) => {
+    const n = +c.dataset.seg, hueco = 9;
+    const pista = n ? Array.from({ length: n }, (_, i) => arco(i * 360 / n + hueco / 2, (i + 1) * 360 / n - hueco / 2, 54)) : [];
+    c.querySelector('.c3-anillo').innerHTML = `<svg viewBox="0 0 120 120">
+      <circle class="c3-guia" cx="60" cy="60" r="44"/>
+      ${n ? pista.map((d) => `<path class="c3-pista" d="${d}"/>`).join('') + pista.map((d, i) => `<path class="c3-seg" style="--k:${i}" pathLength="1" d="${d}"/>`).join('')
+          : '<circle class="c3-pista" cx="60" cy="60" r="54"/><circle class="c3-total" pathLength="1" cx="60" cy="60" r="54"/>'}
+      <g class="c3-orbita"><circle cx="60" cy="6" r="2.6"/></g></svg>`;
+    if (reducir) c.classList.add('gira');
+  });
 
   /* ===== Cabecera y menú ===== */
   const cab = $('#cabecera'), menu = $('#menu'), mb = $('#menuBoton'), hero = $('.hero');
@@ -438,15 +484,15 @@
       h.classList.add('partir');
       h.innerHTML = h.textContent.trim().split(/\s+/).map((w, i) => `<span class="pal"><span style="--i:${i}">${esc(w)}</span></span>`).join(' ');
     });
-    // Cifras que cuentan al aparecer
-    const obsCifra = new IntersectionObserver((ents) => ents.forEach((en) => {
-      if (!en.isIntersecting) return; obsCifra.unobserve(en.target);
-      const el = en.target, m = el.textContent.match(/^(\D*)(\d+)(.*)$/); if (!m) return;
-      const fin = +m[2], t0 = performance.now();
-      const paso = (t) => { const k = Math.min(1, (t - t0) / 2200); el.textContent = m[1] + Math.round(fin * (1 - Math.pow(1 - k, 3))) + m[3]; if (k < 1) requestAnimationFrame(paso); };
-      requestAnimationFrame(paso);
-    }), { threshold: .6 });
-    $$('.cifras-lista .num').forEach((el) => obsCifra.observe(el));
+    // Cifras tipo odómetro: cada dígito rueda hasta su valor
+    $$('.odo').forEach((el) => {
+      el.setAttribute('aria-label', el.dataset.v);
+      el.innerHTML = [...el.dataset.v].map((d, i) => `<span class="odo-col" aria-hidden="true" style="--d:${d};--i:${i}"><span>${'01234567890123456789'.split('').map((n) => `<i>${n}</i>`).join('')}</span></span>`).join('');
+    });
+    const obsOdo = new IntersectionObserver((ents) => ents.forEach((en) => {
+      if (en.isIntersecting) { en.target.classList.add('gira'); obsOdo.unobserve(en.target); }
+    }), { threshold: .5 });
+    $$('.c3').forEach((el) => obsOdo.observe(el));
     if (puntero) {
       // Botones dorados con leve atracción magnética
       $$('.btn-oro').forEach((b) => {
