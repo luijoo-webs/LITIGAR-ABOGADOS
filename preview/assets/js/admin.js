@@ -389,8 +389,12 @@
   // Equipo
   VISTAS.equipo = (v) => {
     const filasPerm = [['Ver panel', 'panel'], ['Ver solicitudes', 'solicitudes'], ['Asignar solicitudes', 'asignar'], ['Convertir en cliente y caso', 'convertir'], ['Ver casos', 'casos'], ['Gestionar equipo', 'equipo'], ['Editar contenido', 'contenido'], ['Configurar clasificación', 'clasificacion'], ['Ver auditoría', 'auditoria']];
+    const admins = db.equipo.filter((u) => u.rol === 'admin').length;
+    // Nunca uno mismo ni el último administrador: el panel quedaría sin quien lo gestione
+    const quitable = (u) => puede('equipo') && u.id !== yo.id && !(u.rol === 'admin' && admins < 2);
     v.innerHTML = `<div class="personas">${db.equipo.map((u) => `<article class="persona"><div class="avatar">${esc(u.nombre[0])}</div><h3>${esc(u.nombre)}</h3><p>${esc(u.correo)}</p>
-      <div class="etiquetas"><span>${u.rol === 'admin' ? 'Administrador' : u.rol === 'abogado' ? 'Abogado' : 'Asistente'}</span>${u.areas.map((a) => `<span>${esc(areaNombre(a))}</span>`).join('')}</div></article>`).join('')}</div>
+      <div class="etiquetas"><span>${u.rol === 'admin' ? 'Administrador' : u.rol === 'abogado' ? 'Abogado' : 'Asistente'}</span>${u.areas.map((a) => `<span>${esc(areaNombre(a))}</span>`).join('')}</div>
+      ${quitable(u) ? `<button type="button" class="btn btn-borde btn-quitar" data-quitar-u="${esc(u.id)}">Quitar del equipo</button>` : ''}</article>`).join('')}</div>
       <div class="rejilla" style="margin-top:18px">
         <section class="tarjeta"><h2>Añadir integrante</h2>${modo === 'real'
           ? `<p class="explica" style="margin-top:0">Invitar desde el panel necesita una función del servidor (Edge Function) que todavía no está implementada. Por ahora:</p>
@@ -404,6 +408,16 @@
           ${filasPerm.map(([t, k]) => `<tr><td>${t}</td>${['admin', 'abogado', 'asistente'].map((r) => PERMISOS[r].includes(k) ? '<td class="si">✓</td>' : '<td class="no">—</td>').join('')}</tr>`).join('')}</tbody></table></div>
           <p class="explica">Los abogados solo ven sus solicitudes y casos asignados. Estas reglas se aplican en la base de datos (RLS), no solo en la interfaz.</p></section>
       </div>`;
+    $('.personas', v).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-quitar-u]'); if (!b) return;
+      const u = db.equipo.find((x) => x.id === b.dataset.quitarU); if (!u || !quitable(u)) return;
+      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes, citas y casos se conservan; reasígnelos a otra persona.${modo === 'real' ? '\n\nSu cuenta no se borra: se desactiva y se puede reactivar desde Supabase.' : ''}`)) return;
+      b.disabled = true;
+      hacer(`${u.nombre} ya no tiene acceso al panel`,
+        () => { db.equipo = db.equipo.filter((x) => x.id !== u.id); auditar(`Quitó a ${u.nombre} del equipo`); },
+        () => editar('perfiles', u.id, { activo: false }),
+        () => VISTAS.equipo(v));
+    });
     if (modo === 'demo') $('#uForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const u = { id: 'u' + Date.now(), nombre: $('#uNombre').value.trim(), correo: $('#uCorreo').value.trim(), rol: $('#uRol').value, areas: $$('.areas-check input:checked', e.target).map((i) => i.value) };

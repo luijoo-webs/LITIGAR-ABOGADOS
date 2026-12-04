@@ -199,3 +199,5 @@ tbody tr:hover { background: #F7F9FD; }
   .ocultar-movil { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.persona .btn-quitar { margin-top: 14px; width: 100%; color: #a3332b; border-color: #e3c2bf; }
+.persona .btn-quitar:hover { background: #a3332b; color: #fff; border-color: #a3332b; }
