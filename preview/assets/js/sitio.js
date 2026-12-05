@@ -225,11 +225,12 @@
   $('#equipoLista').innerHTML = L.equipo.map((m, i) => `<li class="miembro revelar">
       <div class="miembro-foto${m.foto ? ' con-foto' : ''}">${m.foto ? `<img src="${esc(m.foto)}" alt="${esc(m.nombre)}" loading="lazy">` : silueta}
         <div class="miembro-capa"><button type="button" class="btn btn-claro btn-sm" data-perfil="${i}">Ver perfil</button></div></div>
-      <div class="miembro-texto"><h3>${esc(m.nombre)}</h3><p class="cargo">${esc(m.cargo)}</p>${m.especialidad ? `<p class="esp">${esc(m.especialidad)}</p>` : ''}</div></li>`).join('');
+      <div class="miembro-texto"><h3>${esc(m.nombre)}</h3><p class="cargo">${esc(m.cargo)}</p>${[].concat(m.especialidad || []).map((t) => `<p class="esp">${esc(t)}</p>`).join('')}</div></li>`).join('');
   $('#equipoLista').addEventListener('click', (e) => {
     const b = e.target.closest('[data-perfil]'); if (!b) return;
     const m = L.equipo[+b.dataset.perfil], partes = m.nombre.split(' ');
-    const corte = partes.length > 2 ? partes.length - 2 : partes.length - 1;
+    let corte = partes.length > 2 ? partes.length - 2 : partes.length - 1;
+    if (corte > 1 && /^(de|del|la|las|los)$/i.test(partes[corte])) corte--; // "Castro De Armas" va junto
     $('#perfilBarra').textContent = 'Conozca a ' + partes[0];
     $('#perfilCuerpo').innerHTML = `<div class="perfil-top">
         <div class="perfil-foto${m.foto ? ' con-foto' : ''}">${m.foto ? `<img src="${esc(m.foto)}" alt="${esc(m.nombre)}">` : silueta}</div>
@@ -241,7 +242,7 @@
         </div>
       </div>
       <div class="perfil-tarjetas">
-        <article class="pt pt-azul"><p class="perfil-eyebrow">${m.especialidad ? 'Especialidad' : 'En la firma'}</p><h3>${esc(m.especialidad || m.cargo)}</h3><p>Abogados y contadores en un mismo equipo. Antes de empezar le decimos, con franqueza, sus posibilidades.</p></article>
+        <article class="pt pt-azul"><p class="perfil-eyebrow">${[].concat(m.especialidad || []).length ? 'Perfil profesional' : 'En la firma'}</p>${([].concat(m.especialidad || []).length ? [].concat(m.especialidad) : [m.cargo]).map((t) => `<h3>${esc(t)}</h3>`).join('')}<p>Abogados y contadores en un mismo equipo. Antes de empezar le decimos, con franqueza, sus posibilidades.</p></article>
         <article class="pt pt-oro"><p class="perfil-eyebrow">Atención</p><h3>Valledupar y todo el país</h3><p>Presencial, videollamada o llamada, con atención virtual permanente para clientes nuevos y antiguos.</p></article>
       </div>`;
     $('#perfil').showModal(); $('#perfilCuerpo').scrollTop = 0;
@@ -316,13 +317,14 @@
   cf.addEventListener('change', (e) => { if (e.target.name === 'tipo') pintarTipo(); });
   limitesFecha(); pintarTipo();
 
+  // Un solo campo "Nombre y apellido": la primera palabra es el nombre y el resto el apellido
+  const partirNombre = (s) => { const p = s.split(/\s+/).filter(Boolean); return { nombre: (p[0] || '').slice(0, 80), apellido: p.slice(1).join(' ').slice(0, 80) }; };
   // Validación común a los dos formularios; devuelve [campo, mensaje] o null
   function revisar(d) {
-    if (d.nombre.length < 2) return ['nombre', 'Escriba su nombre.'];
-    if (d.apellido.length < 2) return ['apellido', 'Escriba su apellido.'];
+    if (d.nombre.length < 2 || d.apellido.length < 2) return ['nombre', 'Escriba su nombre y apellido.'];
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.correo)) return ['correo', 'Revise el correo electrónico.'];
     if (!/^[+\d\s()-]{7,20}$/.test(d.telefono)) return ['tel', 'Revise el número de teléfono.'];
-    if (d.tipo === 'cotizacion' && !d.servicios.length && d.mensaje.length < 10) return ['mensaje', 'Para cotizar, elija al menos un tema o cuéntenos qué necesita en el mensaje.'];
+    if (d.mensaje.length < 10) return ['mensaje', 'Cuéntenos brevemente su caso en el mensaje.'];
     if (!d.consentimiento) return [null, 'Debe autorizar el tratamiento de datos para enviar la solicitud.'];
     return null;
   }
@@ -362,16 +364,13 @@
         </div>
         <fieldset class="cita-bloque"><legend class="cita-etq">¿Sobre qué tema? (puede elegir varios)</legend>
           <div class="temas-check">${temas.map((t) => `<label><input type="checkbox" value="${esc(t)}"${enCarrito(a.id, t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></fieldset>
-        <div class="campos-dos">
-          <div class="campo"><label for="a-nombre">Nombre *</label><input id="a-nombre" maxlength="80" autocomplete="given-name"></div>
-          <div class="campo"><label for="a-apellido">Apellido *</label><input id="a-apellido" maxlength="80" autocomplete="family-name"></div>
-        </div>
+        <div class="campo"><label for="a-nombre">Nombre y apellido *</label><input id="a-nombre" maxlength="100" autocomplete="name"></div>
         <div class="campos-dos">
           <div class="campo"><label for="a-correo">Correo *</label><input id="a-correo" type="email" maxlength="120" autocomplete="email"></div>
           <div class="campo"><label for="a-tel">Teléfono *</label><input id="a-tel" type="tel" maxlength="20" autocomplete="tel"></div>
         </div>
         <div class="campo" id="aModalidad"><label for="a-modalidad">¿Cómo prefiere la cita?</label><select id="a-modalidad"><option value="videollamada">Videollamada</option><option value="presencial">Presencial</option><option value="llamada">Llamada</option></select></div>
-        <div class="campo"><label for="a-mensaje">Cuéntenos brevemente su caso (opcional)</label><textarea id="a-mensaje" maxlength="2000" rows="3"></textarea></div>
+        <div class="campo"><label for="a-mensaje">Cuéntenos brevemente su caso *</label><textarea id="a-mensaje" maxlength="2000" rows="3"></textarea></div>
         <label class="consentimiento"><input type="checkbox" id="a-consent"><span>Autorizo a Litigar Group S.A.S. a tratar mis datos personales para atender esta solicitud, de acuerdo con la <button type="button" data-modal="datos">política de tratamiento de datos</button>. *</span></label>
         <div class="trampa" aria-hidden="true"><label>No llenar este campo<input id="a-web" tabindex="-1" autocomplete="off"></label></div>
         <p class="error" id="aError" role="alert"></p>
@@ -404,7 +403,7 @@
     $$('.campo.mal', f).forEach((x) => x.classList.remove('mal')); err.textContent = '';
     const tipo = $('input[name=atipo]:checked', f).value;
     const temas = $$('.temas-check input:checked', f).map((x) => x.value);
-    const d = { tipo, nombre: v('a-nombre'), apellido: v('a-apellido'), correo: v('a-correo'), telefono: v('a-tel'),
+    const d = { tipo, ...partirNombre(v('a-nombre')), correo: v('a-correo'), telefono: v('a-tel'),
       areas: [area], servicios: temas.map((t) => `${nombreArea(area)} · ${t}`),
       modalidad: tipo === 'cita' ? $('#a-modalidad', f).value : null, fecha_preferida: '', franja: '',
       mensaje: v('a-mensaje'), consentimiento: $('#a-consent', f).checked, web: v('a-web') };
@@ -428,7 +427,7 @@
     $$('.campo.mal', cf).forEach((x) => x.classList.remove('mal'));
     const v = (id) => $('#' + id).value.trim();
     const tipo = tipoActual(), cita = tipo === 'cita';
-    const d = { tipo, nombre: v('c-nombre'), apellido: v('c-apellido'), correo: v('c-correo'), telefono: v('c-tel'),
+    const d = { tipo, ...partirNombre(v('c-nombre')), correo: v('c-correo'), telefono: v('c-tel'),
       areas: [...new Set(carrito.map((x) => x.area))], servicios: carrito.map((x) => `${nombreArea(x.area)} · ${x.tema}`),
       modalidad: cita ? ($('input[name=modalidad]:checked', cf) || {}).value : null,
       fecha_preferida: cita ? v('c-fecha') : '', franja: cita ? $('#c-franja').value : '',

@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Montserrat:wght@500..800&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="assets/img/fotos/gustavo-brazos.jpg">
-<link rel="stylesheet" href="assets/css/sitio.css?v=19">
+<link rel="stylesheet" href="assets/css/sitio.css?v=20">
 </head>
 <body>
 <div class="progreso" id="progreso" aria-hidden="true"></div>
@@ -78,9 +78,9 @@
       <p class="cifras3-frase">Un equipo cercano, <em>atento a cada caso.</em></p>
     </div>
     <dl class="cifras3-lista">
-      <div class="c3" data-seg="5"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="odo" data-v="5">5</span></dt><dd>Profesionales en el equipo</dd></div>
+      <div class="c3" data-seg="6"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="odo" data-v="6">6</span></dt><dd>Profesionales en el equipo</dd></div>
       <div class="c3" data-seg="6"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="odo" data-v="6">6</span></dt><dd>Áreas de práctica</dd></div>
-      <div class="c3" data-seg="0"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="c3-num largo"><span class="odo" data-v="100">100</span><sup>%</sup></span></dt><dd>Acompañamiento virtual</dd></div>
+      <div class="c3" data-seg="0"><dt><span class="c3-anillo" aria-hidden="true"></span><svg class="c3-ico" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M7 24h34M24 7c5 5 7 11 7 17s-2 12-7 17c-5-5-7-11-7-17s2-12 7-17z"/></svg></dt><dd>Atención virtual en todo el país</dd></div>
     </dl>
   </div>
 </section>
@@ -186,10 +186,7 @@
           <ul class="chips" id="citaServicios"></ul>
           <p class="cita-vacio" id="citaVacio">Ninguno todavía. <a href="#areas">Explore los servicios</a> y agréguelos, o cuéntenos en el mensaje.</p>
         </div>
-        <div class="campos-dos">
-          <div class="campo"><label for="c-nombre">Nombre *</label><input id="c-nombre" maxlength="80" autocomplete="given-name" required></div>
-          <div class="campo"><label for="c-apellido">Apellido *</label><input id="c-apellido" maxlength="80" autocomplete="family-name" required></div>
-        </div>
+        <div class="campo"><label for="c-nombre">Nombre y apellido *</label><input id="c-nombre" maxlength="100" autocomplete="name" required></div>
         <div class="campos-dos">
           <div class="campo"><label for="c-correo">Correo electrónico *</label><input id="c-correo" type="email" maxlength="120" autocomplete="email" required></div>
           <div class="campo"><label for="c-tel">Teléfono *</label><input id="c-tel" type="tel" maxlength="20" autocomplete="tel" required></div>
@@ -208,7 +205,7 @@
             <div class="campo"><label for="c-franja">Franja</label><select id="c-franja"><option value="">Sin preferencia</option><option value="manana">Mañana</option><option value="tarde">Tarde</option></select></div>
           </div>
         </div>
-        <div class="campo"><label for="c-mensaje">Mensaje (opcional)</label><textarea id="c-mensaje" maxlength="2000" rows="4" placeholder="Cuéntenos qué quiere resolver o en qué podemos ayudarle"></textarea></div>
+        <div class="campo"><label for="c-mensaje">Mensaje breve *</label><textarea id="c-mensaje" required maxlength="2000" rows="4" placeholder="Cuéntenos qué quiere resolver o en qué podemos ayudarle"></textarea></div>
         <label class="consentimiento"><input type="checkbox" id="c-consent"><span>Autorizo a Litigar Group S.A.S. a tratar mis datos personales para atender esta solicitud, de acuerdo con la <button type="button" data-modal="datos">política de tratamiento de datos</button>. *</span></label>
         <div class="trampa" aria-hidden="true"><label>No llenar este campo<input id="c-web" tabindex="-1" autocomplete="off"></label></div>
         <p class="obligatorios" id="citaNota">Los campos con * son obligatorios. La fecha es una preferencia; la cita queda confirmada cuando el equipo le contacte.</p>
@@ -292,8 +289,8 @@
 </dialog>
 
 <script src="config.js?v=7"></script>
-<script src="assets/js/datos.js?v=16"></script>
+<script src="assets/js/datos.js?v=20"></script>
 <script src="assets/js/demo.js?v=7"></script>
-<script src="assets/js/sitio.js?v=19"></script>
+<script src="assets/js/sitio.js?v=20"></script>
 </body>
 </html>

@@ -1059,3 +1059,6 @@ h2 { font-size: clamp(1.5rem, 2.7vw, 2.25rem); font-weight: 700; text-transform:
 .hero-rayas i { display: block; width: 34px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .35); transition: background .5s var(--ease), width .5s var(--ease); }
 .hero-rayas i.activa { width: 46px; background: var(--oro); }
 .marquesina { border-bottom: 1px solid rgba(201, 164, 76, .25); }
+.c3-ico { width: 40%; fill: none; stroke: var(--oro); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px rgba(201, 164, 76, .45)); opacity: 0; transform: scale(.6); transition: opacity .8s .6s var(--ease), transform .9s .6s var(--resorte); }
+.c3.gira .c3-ico { opacity: 1; transform: none; animation: flotar-y 5s 1.6s ease-in-out infinite; }
+.pt h3 + h3 { margin-top: -4px; }

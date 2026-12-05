@@ -48,10 +48,12 @@
 
   // Equipo según el cuestionario. Fotos oficiales en assets/img/fotos (las que faltan muestran una silueta).
   const equipo = [
-    { nombre: 'Gustavo Andrés Chaves Calderón', cargo: 'Abogado · Socio fundador', especialidad: 'Derecho civil, de familia, laboral y seguridad social',
+    { nombre: 'Gustavo Andrés Chaves Calderón', cargo: 'Abogado · Socio fundador',
+      especialidad: ['Abogado Especialista en Derecho Civil y de Familia', 'Abogado Especialista en Derecho Laboral y Seguridad Social'],
       bio: 'Fundó Litigar con un servicio de atención personalizada.', foto: 'assets/img/fotos/gustavo-brazos.jpg' },
-    { nombre: 'Luis David Mieles Castilla', cargo: 'Contador · Socio directivo', especialidad: 'Área contable y tributaria',
+    { nombre: 'Luis David Mieles Castilla', cargo: 'Contador · Socio directivo', especialidad: ['Contador Especialista en Revisoría Fiscal y Auditoría Forense'],
       bio: 'Se unió al socio fundador para ofrecer una firma de abogados y contadores que no deja de lado la humanización del servicio.' },
+    { nombre: 'Daniel David Castro De Armas', cargo: 'Abogado', especialidad: ['Abogado Especialista en Derecho Penal – Universidad Externado de Colombia'], bio: '' },
     { nombre: 'Laura Patricia Barros Córdoba', cargo: 'Abogada auxiliar asociada', especialidad: '', bio: '' },
     { nombre: 'Alexandra Manosalva', cargo: 'Auxiliar jurídico', especialidad: '', bio: '' },
     { nombre: 'Yamith Enrique Bornachera Arrieta', cargo: 'Marketing jurídico', especialidad: '', bio: '' },
