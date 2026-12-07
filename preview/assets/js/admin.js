@@ -36,17 +36,22 @@
 
   // Permisos por rol (mismo criterio que las políticas RLS de la base de datos).
   const PERMISOS = {
-    admin: ['resumen', 'solicitudes', 'agenda', 'casos', 'clientes', 'supervisar', 'finanzas', 'equipo', 'actividad', 'contenido', 'asignar', 'convertir', 'crear'],
-    asistente: ['resumen', 'solicitudes', 'agenda', 'clientes', 'contenido', 'asignar', 'convertir'],
-    abogado: ['resumen', 'solicitudes', 'agenda', 'casos', 'clientes', 'convertir'],
+    admin: ['resumen', 'solicitudes', 'casos', 'clientes', 'supervisar', 'finanzas', 'equipo', 'actividad', 'asignar', 'tomar', 'convertir', 'crear'],
+    asistente: ['solicitudes', 'clientes', 'asignar', 'convertir'],
+    abogado: ['solicitudes', 'casos', 'clientes', 'tomar', 'convertir'],
   };
+  const inicio = () => (yo.rol === 'admin' ? 'resumen' : 'solicitudes');
+  const saludo = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
+  const primerNombre = (n) => String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0];
   const puede = (p) => PERMISOS[yo.rol].includes(p);
   const quien = (id) => (db.equipo.find((u) => u.id === id) || {}).nombre || 'Sin asignar';
   const abogados = () => db.equipo.filter((u) => u.rol === 'abogado' || u.rol === 'admin');
   // En modo conectado la actividad la escriben los triggers de la base de datos.
   const auditar = (accion, tabla = '') => { if (modo === 'demo') db.auditoria.unshift({ fecha: new Date().toISOString(), quien: yo.nombre, quienId: yo.id, accion, tabla }); };
 
-  const misCitas = () => db.citas.filter((c) => yo.rol !== 'abogado' || c.asignado === yo.id);
+  // Como en la base de datos: el abogado ve las suyas y las que siguen libres en la bandeja
+  const misCitas = () => db.citas.filter((c) => yo.rol !== 'abogado' || c.asignado === yo.id || !c.asignado);
+  const porTomar = () => db.citas.filter((c) => !c.asignado && ABIERTAS.includes(c.estado)).sort((a, b) => a.creada.localeCompare(b.creada));
   // El asistente no ve casos (en la base de datos RLS tampoco se los entrega)
   const misCasos = () => (puede('casos') ? db.casos.filter((c) => yo.rol !== 'abogado' || c.responsable === yo.id) : []);
   const clienteDe = (caso) => db.clientes.find((x) => x.id === caso.cliente) || {};
@@ -73,7 +78,29 @@
     correo: 'M3 5.5h18v13H3zM3 6l9 7 9-7',
     descargar: 'M12 4v11M7 10.5l5 5 5-5M4 20h16',
     mas: 'M12 5v14M5 12h14',
+    rayo: 'M13 3 5 13.5h6L10 21l8-10.5h-6z',
+    reloj: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+    flecha: 'M5 12h14M13 6l6 6-6 6',
+    volver: 'M19 12H5M11 18l-6-6 6-6',
+    check: 'M5 12.5l4.5 4.5L19 7',
+    alerta: 'M12 4 2.5 20h19zM12 10v4.5M12 17.5v.01',
+    usuario: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20.5c.7-3.6 3.5-5.5 7-5.5s6.3 1.9 7 5.5',
+    dinero: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6.5 9v.01M17.5 15v.01',
   };
+  // Cifra grande con icono, como las del panel de RG
+  const stat = (n, t, icono, tono) => `<div class="stat${tono ? ' t-' + tono : ''}">${ico(icono)}<div><b>${n}</b><span>${t}</span></div></div>`;
+  // Ventana modal sencilla: devuelve el <dialog>; alEnviar(d) devuelve false para dejarla abierta
+  function dialogo(eyebrow, titulo, campos, boton, alEnviar) {
+    const d = document.createElement('dialog'); d.className = 'modal';
+    d.innerHTML = `<form class="modal-form"><p class="eyebrow">${eyebrow}</p><h2>${titulo}</h2><div class="modal-campos">${campos}</div>
+      <div class="modal-acciones"><button type="button" class="btn btn-borde" data-cancelar>Cancelar</button><button class="btn btn-oro">${boton}</button></div></form>`;
+    document.body.append(d);
+    $('[data-cancelar]', d).onclick = () => d.close();
+    d.addEventListener('close', () => d.remove());
+    $('form', d).addEventListener('submit', (e) => { e.preventDefault(); if (alEnviar(d) !== false) d.close(); });
+    d.showModal(); const f = $('input:not([type=hidden]), select, textarea', d); if (f) f.focus();
+    return d;
+  }
   const ico = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
   const kpi = (t, v, sub, tono) => `<div class="kpi${tono ? ' t-' + tono : ''}"><span class="kpi-t">${t}</span><span class="kpi-v">${v}</span>${sub ? `<span class="kpi-s">${sub}</span>` : ''}</div>`;
   const chipCita = (e) => `<span class="chip cita-${e}">${ESTADOS_CITA[e] || esc(e)}</span>`;
@@ -180,36 +207,37 @@
       try { r = await real(); } catch (e) { toast('No se guardó: ' + e.message); if (despues) despues(); return; }
       try { await cargar(); } catch (e) { toast('Guardado, pero no se pudo recargar: ' + e.message); return; }
     } else { r = demo(); guardar(); }
-    nav(); pintarVista(); toast(typeof ok === 'function' ? ok(r) : ok); if (despues) despues(r);
+    enFicha = false; nav(); pintarVista(); toast(typeof ok === 'function' ? ok(r) : ok); if (despues) despues(r);
   }
 
   /* ===== Navegación ===== */
   const MODULOS = [
-    ['resumen', 'Resumen', 'dia', 'Cómo va la firma en el periodo'], ['solicitudes', 'Solicitudes', 'dia', 'Citas y cotizaciones que llegan desde el sitio'],
-    ['agenda', 'Agenda', 'dia', 'Citas confirmadas y actividades de los casos'], ['casos', 'Casos', 'dia', 'Expedientes en curso y su responsable'],
+    ['solicitudes', 'Solicitudes', 'dia', 'Lo que llega desde el sitio: tome una, confirme la cita y abra el caso'],
+    ['casos', 'Casos', 'dia', 'Expedientes en curso, sus actividades y su responsable'],
     ['clientes', 'Clientes', 'dia', 'Personas y empresas que representa la firma'],
-    ['supervisar', 'Supervisar', 'adm', 'Carga de trabajo de cada integrante y lo pendiente por asignar'], ['finanzas', 'Finanzas', 'adm', 'Honorarios, pagos recibidos, gastos y cartera'],
-    ['equipo', 'Equipo', 'adm', 'Personas con acceso al panel y sus permisos'], ['actividad', 'Actividad', 'adm', 'Registro de lo que se hace en el panel'],
-    ['contenido', 'Contenido del sitio', 'adm', 'Textos del sitio público'],
+    ['resumen', 'Resumen', 'adm', 'Cómo va la firma en el periodo'],
+    ['finanzas', 'Finanzas', 'adm', 'Honorarios, pagos recibidos, gastos y lo que falta por cobrar'],
+    ['supervisar', 'Supervisar', 'adm', 'Qué tiene cada integrante y qué falta por asignar'],
+    ['equipo', 'Equipo', 'adm', 'Personas con acceso al panel'], ['actividad', 'Actividad', 'adm', 'Todo lo que se hace en el panel, por día'],
   ];
   const GRUPOS = { dia: 'Día a día', adm: 'Administración' };
-  let actual = 'resumen';
+  let actual = 'solicitudes';
 
   function nav() {
-    const cuentas = {
-      solicitudes: misCitas().filter((c) => c.estado === 'pendiente').length,
-      agenda: pendientes(misCasos()).filter((a) => a.fecha < dia()).length,
-    };
+    const cuentas = { solicitudes: porTomar().length + misCitas().filter((c) => c.asignado === yo.id && ABIERTAS.includes(c.estado)).length,
+      casos: pendientes(misCasos()).filter((a) => a.fecha < dia()).length };
     const visibles = MODULOS.filter(([k]) => puede(k));
     $('#nav').innerHTML = Object.entries(GRUPOS).map(([g, gt]) => { const ms = visibles.filter((m) => m[2] === g); return ms.length ? `<p class="nav-grupo">${gt}</p>` +
-      ms.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'agenda' ? ' roja' : ''}" title="${k === 'agenda' ? 'Actividades vencidas' : 'Por confirmar'}">${cuentas[k]}</span>` : ''}</button>`).join('') : ''; }).join('');
+      ms.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'casos' ? ' roja' : ''}" title="${k === 'casos' ? 'Actividades vencidas' : 'Solicitudes por atender'}">${cuentas[k]}</span>` : ''}</button>`).join('') : ''; }).join('')
+      + (puede('finanzas') && !db.sinFinanzas ? `<button class="nav-accion" data-accion="pago">${ico('mas')}<span>Registrar pago</span></button>` : '');
   }
   function pintarVista() { VISTAS[actual]($('#vista')); }
   function ir(mod) {
-    if (!VISTAS[mod] || !puede(mod)) mod = 'resumen';
+    if (!VISTAS[mod] || !puede(mod)) mod = inicio();
     actual = mod; nav();
     const m = MODULOS.find((x) => x[0] === mod);
-    $('#titulo').textContent = m[1]; $('#eyebrow').textContent = GRUPOS[m[2]]; $('#bajada').textContent = m[3];
+    $('#titulo').textContent = m[1]; $('#bajada').textContent = m[3];
+    $('#eyebrow').textContent = mod === inicio() ? `${saludo()}, ${primerNombre(yo.nombre)}` : GRUPOS[m[2]];
     const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null;
     pintarVista();
     v.focus({ preventScroll: true }); scrollTo(0, 0);
@@ -217,23 +245,22 @@
     try { sessionStorage.setItem('litigar-mod', mod); } catch (e) {}
     if (location.hash !== '#' + mod) history.replaceState(null, '', '#' + mod);
   }
-  $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-mod]'); if (b) ir(b.dataset.mod); });
+  $('#nav').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mod]'); if (b) ir(b.dataset.mod);
+    if (e.target.closest('[data-accion="pago"]')) { $('#lateral').classList.remove('abierto'); formFinanzas('pago'); }
+  });
 
-  // Detalle lateral
-  const detalle = $('#detalle'), velo = $('#velo');
-  let abiertoDesde = null;
+  // La ficha de una solicitud, caso o cliente se abre en la misma página, con "Volver" (como en RG)
+  let enFicha = false;
   function abrir(html) {
-    if (!detalle.classList.contains('abierto')) abiertoDesde = document.activeElement;
-    $('#detalleCuerpo').innerHTML = html; detalle.scrollTop = 0; detalle.classList.add('abierto'); detalle.setAttribute('aria-hidden', 'false'); velo.hidden = false;
-    setTimeout(() => $('#cerrarDetalle').focus(), 30);
+    const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null;
+    const m = MODULOS.find((x) => x[0] === actual);
+    $('#titulo').textContent = m[1]; $('#bajada').textContent = m[3];
+    v.innerHTML = `<div class="ficha"><button type="button" class="volver" id="volver">${ico('volver')}Volver a ${m[1].toLowerCase()}</button>${html}</div>`;
+    $('#volver').onclick = cerrar; enFicha = true; scrollTo(0, 0);
   }
-  function cerrar() {
-    if (!detalle.classList.contains('abierto')) return;
-    detalle.classList.remove('abierto'); detalle.setAttribute('aria-hidden', 'true'); velo.hidden = true;
-    if (abiertoDesde && abiertoDesde.isConnected) abiertoDesde.focus({ preventScroll: true });
-  }
-  $('#cerrarDetalle').addEventListener('click', cerrar); velo.addEventListener('click', cerrar);
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { cerrar(); cerrarBusqueda(); } });
+  function cerrar() { if (!enFicha) return; enFicha = false; ir(actual); }
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { if (!bres.hidden) cerrarBusqueda(); else cerrar(); } });
   // Cualquier elemento con data-abrir="tipo:id" abre su ficha (salvo enlaces y controles dentro de la fila)
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-abrir]'); if (!a || e.target.closest('a[href], input, select, textarea, label.check')) return;
@@ -330,7 +357,7 @@
       <div class="rejilla">
         <section class="tarjeta"><header><h2>Requiere atención</h2><span class="nota-vista">${urg.length ? plural(urg.length, 'pendiente') : 'Nada pendiente'}</span></header>
           ${urg.length ? `<ul class="lista">${urg.slice(0, 8).map(([, t, s, ab]) => `<li data-abrir="${ab}" tabindex="0"><span>${t}<small>${s}</small></span></li>`).join('')}</ul>` : vacio('Todo al día: no hay solicitudes demoradas ni actividades vencidas.')}</section>
-        <section class="tarjeta"><header><h2>Próximos 7 días</h2><button class="enlace" data-ir="agenda">Abrir agenda</button></header>
+        <section class="tarjeta"><header><h2>Próximos 7 días</h2><button class="enlace" data-ir="casos">Ver casos</button></header>
           ${proximos.length ? `<ul class="lista">${proximos.map(([f, t, s, ab]) => `<li data-abrir="${ab}" tabindex="0"><time>${fecha(f).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' })}</time><span>${t}<small class="cod">${esc(s)}</small></span></li>`).join('')}</ul>` : vacio('Sin citas ni actividades programadas.')}</section>
         <section class="tarjeta"><header><h2>Solicitudes recibidas</h2><span class="nota-vista">${plural(recibidas.length, 'solicitud', 'solicitudes')}</span></header>${columnas(recibidas.map((c) => c.creada))}</section>
         <section class="tarjeta"><header><h2>Por área</h2></header>${hbarras(filasArea)}</section>
@@ -346,85 +373,172 @@
     v.onclick = (e) => { const b = e.target.closest('[data-ir]'); if (b) ir(b.dataset.ir); };
   };
 
-  // Solicitudes (formulario "Agendar cita / cotización" del sitio)
+  // ===== Solicitudes: bandeja para tomar y búsqueda en todas (mismo flujo que el panel de RG) =====
+  let modoSol = 'bandeja';
   const fSol = { q: '', estado: 'abiertas', tipo: '', quien: '' };
   const preferencia = (c) => c.fecha_preferida ? `${fd(c.fecha_preferida)}${c.franja ? ` · ${c.franja === 'manana' ? 'mañana' : 'tarde'}` : ''}` : 'Sin preferencia';
+  const local = (iso) => { if (!iso) return ''; const d = fecha(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  const esperaClase = (iso) => { const h = (Date.now() - fecha(iso)) / 36e5; return h >= 24 ? ' q-critica' : h >= 2 ? ' q-urgente' : ''; };
+  const chipsServ = (c) => `<div class="chips">${((c.servicios && c.servicios.length) ? c.servicios : (c.areas || []).map(areaCorta)).map((s) => `<span class="chip-serv">${esc(s)}</span>`).join('') || '<span class="chip-serv">Consulta general</span>'}</div>`;
+  const EN_CURSO = [...ABIERTAS, 'confirmada'];
+
+  function tomar(id) {
+    const c = db.citas.find((x) => x.id === id); if (!c) return;
+    hacer((r) => (r === false ? 'Otra persona la tomó primero' : 'Listo: la solicitud ahora está a su cargo'),
+      () => { c.asignado = yo.id; auditar(`Tomó la solicitud ${c.id}`, 'citas'); return true; },
+      () => rpc('tomar_cita', { p_cita: c.uuid }), () => detalleCita(id));
+  }
+  function asignarCita(c, u, despues) {
+    hacer(u ? `Solicitud asignada a ${quien(u)}` : 'Solicitud devuelta a la bandeja', () => { c.asignado = u; auditar(u ? `Asignó la solicitud ${c.id} a ${quien(u)}` : `Devolvió la solicitud ${c.id} a la bandeja`, 'citas'); },
+      () => editar('citas', c.uuid, { asignado_a: u }), despues);
+  }
+  function tablaCitas(lista, conQuien) {
+    return `<div class="tabla-envoltura"><table><thead><tr><th>Solicitante</th><th class="ocultar-movil">Servicios</th><th>Estado</th>${conQuien ? '<th class="ocultar-movil">A cargo de</th>' : ''}<th class="ocultar-movil">Recibida</th></tr></thead><tbody>
+      ${lista.map((c) => `<tr data-abrir="cita:${esc(c.id)}" tabindex="0"><td><span class="nombre">${esc(nombreCita(c))}</span><span class="sub-linea cod">${esc(c.id)}</span></td><td class="ocultar-movil recorte">${esc(servCita(c)) || 'Consulta general'}</td>
+      <td>${chipCita(c.estado)}${c.estado === 'confirmada' && c.fecha_confirmada ? `<span class="sub-linea">${fh(c.fecha_confirmada)}</span>` : ''}</td>${conQuien ? `<td class="ocultar-movil">${esc(quien(c.asignado))}</td>` : ''}<td class="ocultar-movil">${hace(c.creada)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
   VISTAS.solicitudes = (v) => {
+    v.innerHTML = `<div class="seg-barra"><div class="segmento" role="tablist" aria-label="Vista de solicitudes">${[['bandeja', 'Bandeja'], ['todas', 'Buscar en todas']].map(([k, t]) =>
+      `<button type="button" role="tab" data-modo="${k}" aria-selected="${modoSol === k}" aria-pressed="${modoSol === k}">${t}</button>`).join('')}</div></div><div id="solZona"></div>`;
+    v.onclick = (e) => {
+      const b = e.target.closest('[data-modo]'); if (b) { modoSol = b.dataset.modo; pintarVista(); return; }
+      const t = e.target.closest('[data-tomar]'); if (t) { t.disabled = true; tomar(t.dataset.tomar); }
+    };
+    v.onchange = (e) => { const s = e.target.closest('[data-asig-cita]'); if (!s || !s.value) return; s.disabled = true; asignarCita(db.citas.find((x) => x.id === s.dataset.asigCita), s.value); };
+    (modoSol === 'bandeja' ? bandeja : todas)($('#solZona'));
+  };
+
+  function bandeja(z) {
+    const cola = porTomar(), toma = puede('tomar');
+    const mias = db.citas.filter((c) => c.asignado === yo.id);
+    const pendMias = mias.filter((c) => ABIERTAS.includes(c.estado)).sort((a, b) => a.creada.localeCompare(b.creada));
+    const confirmadas = mias.filter((c) => c.estado === 'confirmada').sort((a, b) => String(a.fecha_confirmada).localeCompare(String(b.fecha_confirmada)));
+    const sinCaso = mias.filter((c) => c.estado === 'atendida' && !c.caso);
+    const equipo = puede('asignar') ? db.citas.filter((c) => c.asignado && c.asignado !== yo.id && EN_CURSO.includes(c.estado)) : [];
+    const sig = pendMias[0];
+    const hero = sig
+      ? `<section class="activo"><div><p class="activo-eyebrow">Su siguiente paso · ${esc(sig.id)}</p><h2>Confirmar la cita con ${esc(nombreCita(sig))}</h2>${chipsServ(sig)}
+          <p class="activo-meta">Recibida ${hace(sig.creada)}. Comuníquese con la persona y acuerde la fecha.</p></div><button class="btn btn-oro btn-grande" data-abrir="cita:${esc(sig.id)}">Continuar ${ico('flecha')}</button></section>`
+      : toma ? `<section class="activo libre"><div><p class="activo-eyebrow">No tiene solicitudes pendientes</p><h2>${cola.length ? 'Tome la siguiente solicitud' : 'La bandeja está al día'}</h2>
+          <p class="activo-meta">${cola.length ? `Se le asigna la que lleva más tiempo esperando: ${esc(cola[0].id)}, recibida ${hace(cola[0].creada)}.` : 'Cuando llegue una solicitud nueva desde el sitio aparecerá aquí.'}</p></div>
+          <button class="btn btn-oro btn-grande" ${cola.length ? `data-tomar="${esc(cola[0].id)}"` : 'disabled'}>${ico('rayo')}Tomar siguiente</button></section>`
+      : `<section class="activo libre"><div><p class="activo-eyebrow">Bandeja</p><h2>${cola.length ? `${plural(cola.length, 'solicitud nueva', 'solicitudes nuevas')} por asignar` : 'La bandeja está al día'}</h2>
+          <p class="activo-meta">${cola.length ? 'Elija en cada tarjeta quién la atiende.' : 'Cuando llegue una solicitud nueva desde el sitio aparecerá aquí.'}</p></div></section>`;
+    z.innerHTML = `<div class="stats">${stat(cola.length, 'Por tomar en la bandeja', 'solicitudes', cola.length ? 'aviso' : '')}${toma ? stat(pendMias.length, 'A su cargo, por confirmar', 'usuario') + stat(confirmadas.length, 'Citas confirmadas', 'agenda') : ''}
+        ${puede('asignar') ? stat(equipo.length, 'En manos del equipo', 'supervisar') : stat(sinCaso.length, 'Atendidas sin caso abierto', 'casos')}</div>
+      ${hero}
+      <section class="bloque"><div class="bloque-cab"><h2>Bandeja por tomar</h2><span class="nota-vista">${cola.length ? 'La más antigua primero' : ''}</span></div>
+        <div class="qgrid">${cola.map((c) => `<article class="q${esperaClase(c.creada)}"><div class="q-top"><b class="cod">${esc(c.id)}</b><span class="q-espera" title="Tiempo esperando">${ico('reloj')}${hace(c.creada).replace('hace ', '')}</span></div>
+          <h3>${esc(nombreCita(c))}</h3>${chipsServ(c)}<p class="q-tipo">${TIPO_CITA[c.tipo || 'cita']}${c.modalidad ? ' · ' + MODALIDAD[c.modalidad] : ''}</p>
+          ${c.mensaje ? `<p class="q-msg">“${esc(c.mensaje.slice(0, 160))}${c.mensaje.length > 160 ? '…' : ''}”</p>` : ''}
+          <div class="q-acciones">${toma ? `<button class="btn btn-primario btn-sm" data-tomar="${esc(c.id)}">Tomar</button>` : ''}${puede('asignar') ? `<select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select>` : ''}
+          <button class="btn btn-borde btn-sm" data-abrir="cita:${esc(c.id)}">Ver</button></div></article>`).join('') || '<div class="vacio-caja">No hay solicitudes por tomar.</div>'}</div></section>
+      ${pendMias.length || confirmadas.length ? `<section class="bloque"><div class="bloque-cab"><h2>A su cargo</h2></div>${tablaCitas([...pendMias, ...confirmadas], false)}</section>` : ''}
+      ${sinCaso.length && puede('convertir') ? `<section class="bloque"><div class="bloque-cab"><h2>Atendidas: ¿abrimos caso?</h2><span class="nota-vista">Si la persona contrató a la firma, abra su caso desde la solicitud</span></div>${tablaCitas(sinCaso, false)}</section>` : ''}
+      ${equipo.length ? `<section class="bloque"><div class="bloque-cab"><h2>En manos del equipo</h2></div>${tablaCitas(equipo, true)}</section>` : ''}`;
+  }
+
+  function todas(z) {
     const equipoVe = yo.rol !== 'abogado';
-    v.innerHTML = `<div class="herramientas">
+    z.innerHTML = `<div class="herramientas">
       <span class="campo-buscar">${ico('buscar')}<input type="search" id="sq" placeholder="Nombre, correo, teléfono o código" value="${esc(fSol.q)}" aria-label="Buscar solicitud"></span>
-      <select id="sEstado" aria-label="Estado"><option value="abiertas">Por confirmar y reprogramar</option><option value="">Todos los estados</option>${opciones(ESTADOS_CITA)}</select>
-      <select id="sTipo" aria-label="Tipo"><option value="">Citas y cotizaciones</option>${opciones(TIPO_CITA)}</select>
-      ${equipoVe ? `<select id="sQuien" aria-label="Responsable"><option value="">Todo el equipo</option><option value="-">Sin asignar</option>${abogados().map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('')}</select>` : ''}
-      <button class="btn btn-borde" id="sCsv">${ico('descargar')}Exportar</button></div>
-      <p class="resultado" id="sRes"></p>
-      <div class="tabla-envoltura"><table><thead><tr><th>Solicitante</th><th class="ocultar-movil">Servicios</th><th>Tipo</th><th class="ocultar-movil">Preferencia</th><th class="ocultar-movil">Atiende</th><th>Estado</th><th class="ocultar-movil"><span class="sr">Contacto</span></th></tr></thead><tbody id="sFilas"></tbody></table></div>`;
-    $('#sEstado').value = fSol.estado; $('#sTipo').value = fSol.tipo; if (equipoVe) $('#sQuien').value = fSol.quien;
+      <select id="sEstado" aria-label="Estado"><option value="abiertas">Por confirmar</option><option value="">Todos los estados</option>${opciones(ESTADOS_CITA)}</select>
+      ${equipoVe ? `<select id="sQuien" aria-label="Responsable"><option value="">Todo el equipo</option><option value="-">En la bandeja</option>${abogados().map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('')}</select>` : ''}
+      <button class="btn btn-borde" id="sCsv">${ico('descargar')}Exportar a Excel</button></div>
+      <p class="resultado" id="sRes"></p><div id="sTabla"></div>`;
+    $('#sEstado').value = fSol.estado; if (equipoVe) $('#sQuien').value = fSol.quien;
     const filtrar = () => {
       const q = fSol.q.toLowerCase();
       return misCitas().filter((c) => (!fSol.estado || (fSol.estado === 'abiertas' ? ABIERTAS.includes(c.estado) : c.estado === fSol.estado))
-        && (!fSol.tipo || (c.tipo || 'cita') === fSol.tipo) && (!fSol.quien || (fSol.quien === '-' ? !c.asignado : c.asignado === fSol.quien))
+        && (!fSol.quien || (fSol.quien === '-' ? !c.asignado : c.asignado === fSol.quien))
         && (!q || [nombreCita(c), c.id, c.correo, c.telefono].some((x) => String(x || '').toLowerCase().includes(q))));
     };
     const pintar = () => {
       const filas = filtrar();
       $('#sRes').textContent = plural(filas.length, 'solicitud', 'solicitudes');
-      $('#sFilas').innerHTML = filas.length ? filas.map((c) => `<tr data-abrir="cita:${esc(c.id)}" tabindex="0"><td><span class="nombre">${esc(nombreCita(c))}</span><span class="sub-linea"><span class="cod">${esc(c.id)}</span> · ${hace(c.creada)}</span></td>
-        <td class="ocultar-movil recorte">${esc(servCita(c)) || '—'}</td><td>${TIPO_CITA[c.tipo || 'cita']}<span class="sub-linea">${c.modalidad ? MODALIDAD[c.modalidad] : ''}</span></td>
-        <td class="ocultar-movil">${c.estado === 'confirmada' && c.fecha_confirmada ? `<strong>${fh(c.fecha_confirmada)}</strong>` : preferencia(c)}</td>
-        <td class="ocultar-movil">${c.asignado ? esc(quien(c.asignado)) : '<span class="tenue">Sin asignar</span>'}</td><td>${chipCita(c.estado)}${c.caso ? '<span class="sub-linea">Con caso</span>' : ''}</td>
-        <td class="ocultar-movil">${contacto(c.telefono, c.correo)}</td></tr>`).join('')
-        : `<tr class="fija"><td colspan="7">${vacio('No hay solicitudes con estos filtros.')}</td></tr>`;
+      $('#sTabla').innerHTML = filas.length ? tablaCitas(filas, true) : '<div class="vacio-caja">No hay solicitudes con estos filtros.</div>';
     };
     $('#sq').addEventListener('input', (e) => { fSol.q = e.target.value; pintar(); });
-    [['sEstado', 'estado'], ['sTipo', 'tipo'], ['sQuien', 'quien']].forEach(([id, k]) => { const el = $('#' + id); if (el) el.addEventListener('change', (e) => { fSol[k] = e.target.value; pintar(); }); });
-    $('#sCsv').addEventListener('click', () => csv('solicitudes', ['Código', 'Fecha', 'Nombre', 'Correo', 'Teléfono', 'Tipo', 'Servicios', 'Modalidad', 'Preferencia', 'Estado', 'Atiende'],
+    [['sEstado', 'estado'], ['sQuien', 'quien']].forEach(([id, k]) => { const el = $('#' + id); if (el) el.addEventListener('change', (e) => { fSol[k] = e.target.value; pintar(); }); });
+    $('#sCsv').addEventListener('click', () => csv('solicitudes', ['Código', 'Fecha', 'Nombre', 'Correo', 'Teléfono', 'Tipo', 'Servicios', 'Modalidad', 'Preferencia', 'Estado', 'A cargo de'],
       filtrar().map((c) => [c.id, fh(c.creada), nombreCita(c), c.correo, c.telefono, TIPO_CITA[c.tipo || 'cita'], servCita(c), MODALIDAD[c.modalidad] || '', preferencia(c), ESTADOS_CITA[c.estado], c.asignado ? quien(c.asignado) : ''])));
     pintar();
-  };
+  }
+
+  // Pasos de una solicitud: se ve de un vistazo en qué va
+  const PASOS_CITA = [['pendiente', 'Recibida'], ['confirmada', 'Cita confirmada'], ['atendida', 'Atendida'], ['caso', 'Caso abierto']];
+  function pasos(lista, actualP, rotulo) {
+    let llegado = true;
+    return `<ol class="pasos">${lista.map(([k, t]) => { const cls = k === actualP ? 'actual' : llegado ? 'hecho' : ''; if (k === actualP) llegado = false;
+      return `<li class="${cls}"><i>${cls === 'hecho' ? ico('check') : ''}</i><span>${k === actualP && rotulo ? rotulo : t}</span></li>`; }).join('')}</ol>`;
+  }
+  const B = (attr, txt, cls = 'btn-oro') => `<button type="button" class="btn ${cls}" ${attr}>${txt}</button>`;
 
   function detalleCita(id) {
-    const c = db.citas.find((x) => x.id === id);
-    if (!c) return;
-    const local = (iso) => { if (!iso) return ''; const d = fecha(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+    const c = db.citas.find((x) => x.id === id); if (!c) return;
+    const mia = c.asignado === yo.id, gestiono = puede('asignar') || mia;
+    const texto = `Hola ${c.nombre}, le escribe ${primerNombre(yo.nombre)} de Litigar Group sobre su solicitud ${c.id}.`;
+    let acciones = '';
+    if (!c.asignado && ABIERTAS.includes(c.estado)) {
+      acciones = puede('tomar') ? B(`data-tomar="${esc(c.id)}"`, ico('rayo') + 'Tomar esta solicitud', 'btn-oro btn-grande') : '<p class="hero-nota">Asígnela en "A cargo de" a la persona que la atenderá.</p>';
+    } else if (gestiono) {
+      if (ABIERTAS.includes(c.estado)) acciones = B('data-acc="confirmar"', ico('agenda') + 'Confirmar cita') + B('data-acc="atendida"', 'Ya la atendí', 'btn-blanco') + B('data-acc="cancelar"', 'Cancelar', 'btn-fantasma');
+      else if (c.estado === 'confirmada') acciones = B('data-acc="atendida"', ico('check') + 'Marcar como atendida') + B('data-acc="confirmar"', 'Cambiar fecha', 'btn-blanco') + B('data-acc="cancelar"', 'Cancelar', 'btn-fantasma');
+      else if (c.estado === 'atendida' && !c.caso && puede('convertir')) acciones = B('data-acc="caso"', ico('casos') + 'Abrir caso') + '<p class="hero-nota">¿La persona contrató a la firma? Abra su caso para hacerle seguimiento.</p>';
+      else if (c.estado === 'cancelada') acciones = B('data-acc="reabrir"', 'Reabrir solicitud', 'btn-blanco');
+      if (EN_CURSO.includes(c.estado)) acciones += `<button type="button" class="enlace-claro" data-acc="soltar">Devolver a la bandeja</button>`;
+    }
+    if (c.caso && puede('casos') && db.casos.some((k) => k.id === c.caso)) acciones += B(`data-abrir="caso:${esc(c.caso)}"`, `Ver el caso ${esc(c.caso)} ${ico('flecha')}`, 'btn-blanco');
+    const cuando = c.estado === 'confirmada' && c.fecha_confirmada ? `Cita el ${fdia(c.fecha_confirmada)} a las ${hora(c.fecha_confirmada)}` : '';
+    const actualP = c.caso ? 'caso' : ABIERTAS.includes(c.estado) ? 'pendiente' : c.estado;
+    abrir(`<section class="hero hero-${c.estado}">
+        <div class="hero-top"><p class="hero-eyebrow">${esc(c.id)} · ${TIPO_CITA[c.tipo || 'cita']} · recibida ${fh(c.creada)}</p>${chipCita(c.estado)}</div>
+        <h2>${esc(nombreCita(c))}</h2>${chipsServ(c)}
+        <p class="hero-meta">${c.asignado ? `A cargo de ${mia ? 'usted' : esc(quien(c.asignado))}` : `En la bandeja · esperando ${hace(c.creada).replace('hace ', '')}`}${cuando ? ` · <strong>${cuando}</strong>` : ''}</p>
+        ${c.estado === 'cancelada' ? '<p class="hero-meta">Solicitud cancelada.</p>' : pasos(PASOS_CITA, actualP, c.estado === 'reprogramar' ? 'Por reprogramar' : '')}
+        <div class="hero-acciones">${acciones}</div></section>
+      <div class="ficha-cuerpo"><div class="ficha-principal">
+        <div class="botonera">${wa(c.telefono) ? `<a class="btn btn-wa" href="${wa(c.telefono)}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">${ico('wa')}WhatsApp</a>` : ''}<a class="btn btn-borde" href="${telHref(c.telefono)}">${ico('tel')}Llamar</a>
+          <a class="btn btn-borde" href="mailto:${esc(c.correo)}?subject=${encodeURIComponent('Su solicitud ' + c.id + ' · Litigar Group')}&amp;body=${encodeURIComponent(texto)}">${ico('correo')}Correo</a></div>
+        <h3 class="sub-titulo">Lo que nos escribió</h3><div class="det-texto">${c.mensaje ? esc(c.mensaje) : '<span class="tenue">No dejó mensaje.</span>'}</div>
+        <h3 class="sub-titulo">Notas internas</h3><form class="nota-form" id="ctNotasForm"><textarea id="ctNotas" maxlength="2000" rows="3" placeholder="Solo las ve el equipo">${esc(c.notas || '')}</textarea><button class="btn btn-borde">Guardar nota</button></form>
+      </div><aside class="tarjeta datos"><h3 class="sub-titulo">Datos</h3>
+        <dl><div><dt>Teléfono</dt><dd>${esc(c.telefono)}</dd></div><div><dt>Correo</dt><dd>${esc(c.correo)}</dd></div><div><dt>Modalidad</dt><dd>${MODALIDAD[c.modalidad] || '—'}</dd></div>
+        <div><dt>Fecha que prefiere</dt><dd>${preferencia(c)}</dd></div><div><dt>Servicios</dt><dd>${esc(servCita(c)) || 'Consulta general'}</dd></div></dl>
+        ${puede('asignar') ? `<label class="campo">A cargo de<select id="ctAsig">${opcPersonas(abogados(), c.asignado, 'En la bandeja (sin asignar)')}</select></label>` : ''}
+      </aside></div>`);
+    const tras = () => detalleCita(id);
+    const cambiar = (msj, cambios, aud) => hacer(msj, () => { Object.assign(c, cambios); auditar(aud, 'citas'); }, () => editar('citas', c.uuid, cambios), tras);
+    const sub = `${esc(c.id)} · ${esc(nombreCita(c))}`;
+    $('#vista').onclick = (e) => {
+      const t = e.target.closest('[data-tomar]'); if (t) { t.disabled = true; tomar(id); return; }
+      const a = e.target.closest('[data-acc]'); if (!a) return;
+      const acc = a.dataset.acc;
+      if (acc === 'confirmar') dialogo(sub, c.estado === 'confirmada' ? 'Cambiar la fecha de la cita' : 'Confirmar la cita',
+        `<label class="campo">Fecha y hora acordadas con la persona<input type="datetime-local" name="f" required value="${local(c.fecha_confirmada)}"></label>
+         <p class="explica">Prefiere: ${preferencia(c)} · ${MODALIDAD[c.modalidad] || 'sin modalidad indicada'}</p>`, 'Confirmar cita',
+        (d) => { const f = new Date($('[name=f]', d).value).toISOString(); cambiar('Cita confirmada', { estado: 'confirmada', fecha_confirmada: f }, `Confirmó la cita ${c.id} para el ${fh(f)}`); });
+      if (acc === 'atendida') cambiar('Marcada como atendida', { estado: 'atendida' }, `Atendió la solicitud ${c.id}`);
+      if (acc === 'cancelar') dialogo(sub, '¿Cancelar esta solicitud?', '<p class="explica">Queda cancelada y sale de la bandeja. Se puede reabrir después.</p>', 'Sí, cancelar',
+        () => cambiar('Solicitud cancelada', { estado: 'cancelada' }, `Canceló la solicitud ${c.id}`));
+      if (acc === 'reabrir') cambiar('Solicitud reabierta', { estado: 'pendiente' }, `Reabrió la solicitud ${c.id}`);
+      if (acc === 'soltar') dialogo(sub, '¿Devolver a la bandeja?', '<p class="explica">Otra persona del equipo podrá tomarla.</p>', 'Devolver',
+        () => hacer('Solicitud devuelta a la bandeja', () => { c.asignado = null; auditar(`Devolvió la solicitud ${c.id} a la bandeja`, 'citas'); }, () => rpc('soltar_cita', { p_cita: c.uuid }), tras));
+      if (acc === 'caso') abrirCasoDesde(c);
+    };
+    $('#ctNotasForm').addEventListener('submit', (e) => { e.preventDefault(); cambiar('Nota guardada', { notas: $('#ctNotas').value.trim() }, `Actualizó las notas de ${c.id}`); });
+    const as = $('#ctAsig'); if (as) as.addEventListener('change', () => asignarCita(c, as.value || null, tras));
+  }
+
+  function abrirCasoDesde(c) {
     const area0 = (c.areas || [])[0] || '';
-    abrir(`<div class="det-cabeza"><span class="cod">${esc(c.id)} · recibida ${fh(c.creada)}</span><h2>${esc(nombreCita(c))}</h2>${chipCita(c.estado)} <span class="chip">${TIPO_CITA[c.tipo || 'cita']}</span></div>
-      <div class="botonera">${wa(c.telefono) ? `<a class="btn btn-borde" href="${wa(c.telefono)}" target="_blank" rel="noopener">${ico('wa')}WhatsApp</a>` : ''}<a class="btn btn-borde" href="${telHref(c.telefono)}">${ico('tel')}Llamar</a><a class="btn btn-borde" href="mailto:${esc(c.correo)}">${ico('correo')}Correo</a></div>
-      <dl class="det-grid">
-        <div><dt>Teléfono</dt><dd>${esc(c.telefono)}</dd></div><div><dt>Correo</dt><dd>${esc(c.correo)}</dd></div>
-        <div><dt>Modalidad</dt><dd>${MODALIDAD[c.modalidad] || '—'}</dd></div><div><dt>Preferencia</dt><dd>${preferencia(c)}</dd></div>
-        <div class="ancho"><dt>Servicios de interés</dt><dd>${esc(servCita(c)) || 'No indicó'}</dd></div>
-      </dl>
-      <div class="det-texto">${c.mensaje ? esc(c.mensaje) : '<span class="tenue">Sin mensaje.</span>'}</div>
-      <form class="det-seccion" id="ctForm"><h3>Gestión</h3><div class="acciones">
-        <label>Estado<select id="ctEstado">${opciones(ESTADOS_CITA, c.estado)}</select></label>
-        <label>Fecha y hora confirmadas<input type="datetime-local" id="ctFecha" value="${local(c.fecha_confirmada)}"></label>
-        <label class="ancho">Atiende<select id="ctAsig" ${puede('asignar') ? '' : 'disabled'}>${opcPersonas(abogados(), c.asignado)}</select></label>
-      </div>
-      <label class="campo">Notas internas<textarea id="ctNotas" maxlength="2000" rows="3">${esc(c.notas || '')}</textarea></label>
-      <div class="botonera"><button class="btn btn-primario">Guardar cambios</button></div></form>
-      <section class="det-seccion"><h3>Caso</h3>${c.caso ? `<p class="explica">Esta solicitud ya tiene un caso abierto${c.caso !== 'abierto' && db.casos.some((k) => k.id === c.caso) ? `: <button class="enlace" data-abrir="caso:${esc(c.caso)}">${esc(c.caso)}</button>` : '.'}</p>`
-        : puede('convertir') ? `<p class="explica">Si la persona contrata a la firma, abra aquí su caso. Se crea la ficha del cliente (o se reutiliza si ya existe con el mismo correo) y el caso queda en la agenda del responsable.</p>
-        <form class="form-grid" id="convForm"><label class="ancho">Título del caso<input id="cvTitulo" required minlength="3" maxlength="200" placeholder="Ej.: Proceso de cuota alimentaria"></label>
-          <label>Área<select id="cvArea">${L.areas.map((a) => `<option value="${a.id}" ${a.id === area0 ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('')}</select></label>
-          <label>Responsable<select id="cvResp" ${puede('asignar') ? '' : 'disabled'}>${opcPersonas(abogados(), c.asignado || (yo.rol !== 'asistente' ? yo.id : ''), 'Elija…')}</select></label>
-          <button class="btn btn-oro ancho">Abrir caso</button></form>` : vacio('Sin caso abierto.')}</section>`);
-    $('#ctForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const estado = $('#ctEstado').value, fv = $('#ctFecha').value, f = fv ? new Date(fv).toISOString() : null, asig = $('#ctAsig').value || null, notas = $('#ctNotas').value.trim();
-      if (estado === 'confirmada' && !f) { toast('Indique la fecha y hora confirmadas'); return; }
-      hacer('Solicitud actualizada', () => {
-        if (estado !== c.estado) auditar(`Cambió la solicitud ${c.id}: ${ESTADOS_CITA[c.estado]} → ${ESTADOS_CITA[estado]}`, 'citas');
-        if (asig !== c.asignado) auditar(`Asignó la solicitud ${c.id} a ${quien(asig)}`, 'citas');
-        Object.assign(c, { estado, fecha_confirmada: f, asignado: asig, notas });
-      }, () => editar('citas', c.uuid, Object.assign({ estado, fecha_confirmada: f, notas }, puede('asignar') ? { asignado_a: asig } : {})), () => detalleCita(id));
-    });
-    const conv = $('#convForm');
-    if (conv) conv.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const titulo = $('#cvTitulo').value.trim(), area = $('#cvArea').value, resp = $('#cvResp').value || null;
-      if (!resp) { toast('Elija el responsable del caso'); return; }
-      $('button', conv).disabled = true;
+    dialogo(`${esc(c.id)} · ${esc(nombreCita(c))}`, 'Abrir caso',
+      `<label class="campo">¿De qué se trata el caso?<input name="titulo" required minlength="3" maxlength="200" placeholder="Ej.: Proceso de cuota alimentaria"></label>
+       <label class="campo">Área<select name="area">${L.areas.map((a) => `<option value="${a.id}" ${a.id === area0 ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('')}</select></label>
+       ${puede('asignar') ? `<label class="campo">Responsable<select name="resp" required>${opcPersonas(abogados(), c.asignado || '', 'Elija…')}</select></label>` : ''}
+       <p class="explica">Se crea la ficha del cliente con sus datos de contacto (o se usa la que ya existe con el mismo correo).</p>`, 'Abrir caso', (d) => {
+      const titulo = $('[name=titulo]', d).value.trim(), area = $('[name=area]', d).value, resp = puede('asignar') ? $('[name=resp]', d).value : (c.asignado || yo.id);
       hacer((cod) => `Caso ${cod} abierto`, () => {
         let cli = db.clientes.find((x) => x.correo && x.correo.toLowerCase() === c.correo.toLowerCase());
         if (!cli) { cli = { id: `CLI-${String(db.clientes.length + 1).padStart(4, '0')}`, nombre: nombreCita(c), tipo: 'natural', documento: '', telefono: c.telefono, correo: c.correo, ciudad: '', desde: new Date().toISOString(), observaciones: '' }; db.clientes.unshift(cli); }
@@ -433,148 +547,137 @@
         db.casos.unshift(caso); c.caso = caso.id; if (c.estado !== 'cancelada') c.estado = 'atendida';
         auditar(`Abrió el caso ${caso.id} desde la solicitud ${c.id}`, 'casos'); return caso.id;
       }, () => rpc('convertir_cita', { p_cita: c.uuid, p_titulo: titulo, p_area: area, p_responsable: puede('asignar') ? resp : null }),
-      (cod) => { if (cod && db.casos.some((k) => k.id === cod)) detalleCaso(cod); else detalleCita(id); });
+      (cod) => { if (cod && puede('casos') && db.casos.some((k) => k.id === cod)) { actual = 'casos'; nav(); detalleCaso(cod); } else detalleCita(c.id); });
     });
   }
 
-  // Agenda: citas confirmadas y actividades pendientes, por día
-  let agendaQuien = '';
-  VISTAS.agenda = (v) => {
-    const equipoVe = yo.rol !== 'abogado';
-    const de = (resp) => !agendaQuien || resp === agendaQuien;
-    const acts = pendientes(misCasos()).filter((a) => de(a.caso.responsable)).map((a) => ({ f: a.fecha, tipo: 'act', a }));
-    const citas = misCitas().filter((c) => c.estado === 'confirmada' && c.fecha_confirmada && de(c.asignado)).map((c) => ({ f: c.fecha_confirmada, tipo: 'cita', c }));
-    const todo = [...acts, ...citas].sort((a, b) => a.f.localeCompare(b.f));
-    const vencidas = todo.filter((x) => x.tipo === 'act' && x.f < dia()), futuras = todo.filter((x) => x.f.slice(0, 10) >= dia() && x.f.slice(0, 10) <= dia(30));
-    const fila = (x) => x.tipo === 'cita'
-      ? `<li class="ag cita" data-abrir="cita:${esc(x.c.id)}" tabindex="0"><time>${hora(x.f)}</time><span><strong>Cita con ${esc(nombreCita(x.c))}</strong><small>${MODALIDAD[x.c.modalidad] || 'Cita'} · ${esc(quien(x.c.asignado))} · <span class="cod">${esc(x.c.id)}</span></small></span></li>`
-      : `<li class="ag act${x.f < dia() ? ' vencida' : ''}"><time>${x.f < dia() ? fd(x.f) : 'Actividad'}</time><label class="check" title="Marcar como hecha"><input type="checkbox" data-hecha="${esc(x.a.caso.id)}|${esc(x.a.uuid || x.a.texto)}|${x.a.fecha}"><span class="sr">Marcar como hecha</span></label>
-        <span data-abrir="caso:${esc(x.a.caso.id)}" tabindex="0"><strong>${esc(x.a.texto)}</strong><small>${esc(x.a.caso.titulo)} · ${esc(quien(x.a.caso.responsable))} · <span class="cod">${esc(x.a.caso.id)}</span></small></span></li>`;
-    const dias = {}; futuras.forEach((x) => (dias[x.f.slice(0, 10)] = dias[x.f.slice(0, 10)] || []).push(x));
-    v.innerHTML = `<div class="barra-vista">${equipoVe ? `<label class="periodo">Mostrar <select id="agQuien"><option value="">Todo el equipo</option>${abogados().map((u) => `<option value="${esc(u.id)}" ${u.id === agendaQuien ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></label>` : ''}
-      <span class="nota-vista">Próximos 30 días. Las actividades se crean desde la ficha de cada caso.</span></div>
-      ${vencidas.length ? `<section class="dia-agenda vencidas"><h3>Vencidas <span>${vencidas.length}</span></h3><ul>${vencidas.map(fila).join('')}</ul></section>` : ''}
-      ${Object.keys(dias).length ? Object.entries(dias).map(([d, xs]) => `<section class="dia-agenda${d === dia() ? ' hoy' : ''}"><h3>${d === dia() ? 'Hoy · ' : d === dia(1) ? 'Mañana · ' : ''}${fdia(d)}</h3><ul>${xs.map(fila).join('')}</ul></section>`).join('')
-        : `<section class="tarjeta">${vacio('No hay citas confirmadas ni actividades en los próximos 30 días.')}</section>`}`;
-    const q = $('#agQuien'); if (q) q.addEventListener('change', (e) => { agendaQuien = e.target.value; pintarVista(); });
-    v.onchange = (e) => {
-      const ch = e.target.closest('[data-hecha]'); if (!ch) return;
-      const [cid, ref, f] = ch.dataset.hecha.split('|'), caso = db.casos.find((k) => k.id === cid);
-      const a = caso && caso.actividades.find((x) => (x.uuid || x.texto) === ref && x.fecha === f); if (!a) return;
-      ch.disabled = true;
-      hacer('Actividad marcada como hecha', () => { a.hecha = true; caso.movimientos.push({ fecha: new Date().toISOString(), texto: `Actividad cumplida: ${a.texto}` }); auditar(`Cumplió una actividad del caso ${caso.id}`, 'casos'); },
-        async () => { await editar('actividades_caso', a.uuid, { hecha: true }); await crear('movimientos_caso', { caso_id: caso.uuid, texto: `Actividad cumplida: ${a.texto}` }); });
-    };
-  };
+  // ===== Casos: lo que hay que hacer esta semana arriba, la lista debajo =====
+  const fCaso = { q: '', quien: '', area: '', vista: 'lista' };
+  function marcarHecha(caso, a, despues) {
+    hacer('Actividad cumplida', () => { a.hecha = true; caso.movimientos.push({ fecha: new Date().toISOString(), texto: `Actividad cumplida: ${a.texto}` }); auditar(`Cumplió una actividad del caso ${caso.id}`, 'casos'); },
+      async () => { await editar('actividades_caso', a.uuid, { hecha: true }); await crear('movimientos_caso', { caso_id: caso.uuid, texto: `Actividad cumplida: ${a.texto}` }); }, despues);
+  }
+  const refAct = (caso, a) => `${esc(caso.id)}|${esc(a.uuid || a.texto)}|${a.fecha}`;
+  const buscarAct = (ref) => { const [cid, r, f] = ref.split('|'), caso = db.casos.find((k) => k.id === cid); return [caso, caso && caso.actividades.find((x) => (x.uuid || x.texto) === r && x.fecha === f)]; };
 
-  // Casos
-  const fCaso = { q: '', quien: '', area: '', vista: 'tablero' };
   VISTAS.casos = (v) => {
-    const admin = yo.rol === 'admin';
-    v.innerHTML = `<div class="herramientas">
-      <span class="campo-buscar">${ico('buscar')}<input type="search" id="kq" placeholder="Título, código o cliente" value="${esc(fCaso.q)}" aria-label="Buscar caso"></span>
-      ${admin ? `<select id="kQuien" aria-label="Responsable"><option value="">Todos los responsables</option><option value="-">Sin responsable</option>${abogados().map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('')}</select>` : ''}
-      <select id="kArea" aria-label="Área"><option value="">Todas las áreas</option>${L.areas.map((a) => `<option value="${a.id}">${esc(a.corto)}</option>`).join('')}</select>
-      <div class="segmento" role="group" aria-label="Vista"><button type="button" data-vista="tablero" aria-pressed="${fCaso.vista === 'tablero'}">Tablero</button><button type="button" data-vista="lista" aria-pressed="${fCaso.vista === 'lista'}">Lista</button></div>
-      ${puede('crear') ? `<button class="btn btn-primario" id="kNuevo">${ico('mas')}Nuevo caso</button>` : ''}</div><div id="kCuerpo"></div>`;
+    const admin = yo.rol === 'admin', casos = misCasos(), activos = casos.filter((c) => c.estado !== 'cerrado');
+    const pend = pendientes(casos).sort((a, b) => a.fecha.localeCompare(b.fecha)), vencidas = pend.filter((a) => a.fecha < dia()), semana = pend.filter((a) => a.fecha >= dia() && a.fecha <= dia(7));
+    const filaAct = (a) => `<li class="${a.fecha < dia() ? 'vencida' : ''}"><label class="check" title="Marcar como hecha"><input type="checkbox" data-hecha="${refAct(a.caso, a)}"><span class="sr">Marcar como hecha</span></label>
+      <span data-abrir="caso:${esc(a.caso.id)}" tabindex="0"><strong>${esc(a.texto)}</strong><small>${esc(a.caso.titulo)}${admin ? ' · ' + esc(quien(a.caso.responsable)) : ''}</small></span>
+      <time>${a.fecha < dia() ? 'Venció ' + fd(a.fecha) : a.fecha === dia() ? 'Hoy' : a.fecha === dia(1) ? 'Mañana' : fdia(a.fecha)}</time></li>`;
+    const lista = [...vencidas, ...semana];
+    v.innerHTML = `<div class="stats">${stat(activos.length, 'Casos activos', 'casos')}${stat(vencidas.length, 'Actividades vencidas', 'alerta', vencidas.length ? 'alerta' : '')}${stat(semana.length, 'Para esta semana', 'agenda')}${stat(casos.filter((c) => c.estado === 'en_espera').length, 'En espera', 'reloj')}</div>
+      <section class="bloque"><div class="bloque-cab"><h2>Qué hay que hacer</h2><span class="nota-vista">Vencidas y próximos 7 días · marque la casilla cuando lo haga</span></div>
+        ${lista.length ? `<ul class="tareas">${lista.map(filaAct).join('')}</ul>` : '<div class="vacio-caja">Nada pendiente esta semana. Las actividades se agregan desde cada caso.</div>'}</section>
+      <section class="bloque"><div class="bloque-cab"><h2>${admin ? 'Todos los casos' : 'Mis casos'}</h2>${puede('crear') ? `<button class="btn btn-primario" id="kNuevo">${ico('mas')}Nuevo caso</button>` : ''}</div>
+      <div class="herramientas">
+        <span class="campo-buscar">${ico('buscar')}<input type="search" id="kq" placeholder="Título, código o cliente" value="${esc(fCaso.q)}" aria-label="Buscar caso"></span>
+        ${admin ? `<select id="kQuien" aria-label="Responsable"><option value="">Todos los responsables</option><option value="-">Sin responsable</option>${abogados().map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('')}</select>` : ''}
+        <div class="segmento" role="group" aria-label="Vista"><button type="button" data-vista="lista" aria-pressed="${fCaso.vista === 'lista'}">Lista</button><button type="button" data-vista="tablero" aria-pressed="${fCaso.vista === 'tablero'}">Tablero</button></div></div>
+      <div id="kCuerpo"></div></section>`;
     if (admin) $('#kQuien').value = fCaso.quien;
-    $('#kArea').value = fCaso.area;
     const pintar = () => {
       const q = fCaso.q.toLowerCase();
-      const casos = misCasos().filter((c) => (!fCaso.quien || (fCaso.quien === '-' ? !c.responsable : c.responsable === fCaso.quien)) && (!fCaso.area || c.area === fCaso.area)
+      const cs = casos.filter((c) => (!fCaso.quien || (fCaso.quien === '-' ? !c.responsable : c.responsable === fCaso.quien))
         && (!q || [c.titulo, c.id, clienteDe(c).nombre].some((x) => String(x || '').toLowerCase().includes(q))));
       const prox = (c) => c.actividades.filter((a) => !a.hecha).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
       const tarjeta = (c) => { const p = prox(c); return `<article class="caso" data-abrir="caso:${esc(c.id)}" tabindex="0"><span class="cod">${esc(c.id)}</span><strong>${esc(c.titulo)}</strong>
         <span class="sub-linea">${esc(clienteDe(c).nombre || '')} · ${esc(areaCorta(c.area))}</span>
         ${p && c.estado !== 'cerrado' ? `<span class="prox${p.fecha < dia() ? ' vencida' : ''}">${p.fecha < dia() ? 'Vencida' : 'Próxima'}: ${fd(p.fecha)}</span>` : ''}
         <div class="meta"><span class="persona-linea"><span class="avatar mini">${c.responsable ? iniciales(quien(c.responsable)) : '–'}</span>${c.responsable ? esc(quien(c.responsable)) : '<span class="tenue">Sin responsable</span>'}</span></div></article>`; };
-      $('#kCuerpo').innerHTML = fCaso.vista === 'tablero'
-        ? `<div class="tablero">${Object.entries(ESTADOS_CASO).map(([k, t]) => { const cs = casos.filter((c) => c.estado === k); return `<div class="columna col-${k}"><h3>${t}<span>${cs.length}</span></h3>${cs.map(tarjeta).join('') || '<p class="vacio">Sin casos</p>'}</div>`; }).join('')}</div>`
-        : `<div class="tabla-envoltura"><table><thead><tr><th>Caso</th><th class="ocultar-movil">Cliente</th><th class="ocultar-movil">Área</th><th>Responsable</th><th>Estado</th><th class="ocultar-movil">Próxima actividad</th></tr></thead><tbody>
-          ${casos.map((c) => { const p = prox(c); return `<tr data-abrir="caso:${esc(c.id)}" tabindex="0"><td><span class="nombre">${esc(c.titulo)}</span><span class="sub-linea cod">${esc(c.id)} · abierto ${fd(c.abierto)}</span></td><td class="ocultar-movil">${esc(clienteDe(c).nombre || '')}</td>
-          <td class="ocultar-movil">${esc(areaCorta(c.area))}</td><td>${c.responsable ? esc(quien(c.responsable)) : '<span class="tenue">Sin responsable</span>'}</td><td>${chipCaso(c.estado)}</td>
-          <td class="ocultar-movil">${p && c.estado !== 'cerrado' ? `<span class="${p.fecha < dia() ? 'rojo' : ''}">${fd(p.fecha)}</span> · ${esc(p.texto)}` : '—'}</td></tr>`; }).join('') || `<tr class="fija"><td colspan="6">${vacio('Sin casos con estos filtros.')}</td></tr>`}</tbody></table></div>`;
+      $('#kCuerpo').innerHTML = !cs.length ? '<div class="vacio-caja">Sin casos con estos filtros.</div>' : fCaso.vista === 'tablero'
+        ? `<div class="tablero">${Object.entries(ESTADOS_CASO).map(([k, t]) => { const l = cs.filter((c) => c.estado === k); return `<div class="columna"><h3>${t}<span>${l.length}</span></h3>${l.map(tarjeta).join('') || '<p class="vacio">Sin casos</p>'}</div>`; }).join('')}</div>`
+        : `<div class="tabla-envoltura"><table><thead><tr><th>Caso</th><th class="ocultar-movil">Cliente</th>${admin ? '<th>Responsable</th>' : ''}<th>Estado</th><th class="ocultar-movil">Próxima actividad</th></tr></thead><tbody>
+          ${cs.map((c) => { const p = prox(c); return `<tr data-abrir="caso:${esc(c.id)}" tabindex="0"><td><span class="nombre">${esc(c.titulo)}</span><span class="sub-linea"><span class="cod">${esc(c.id)}</span> · ${esc(areaCorta(c.area))}</span></td><td class="ocultar-movil">${esc(clienteDe(c).nombre || '')}</td>
+          ${admin ? `<td>${c.responsable ? esc(quien(c.responsable)) : '<span class="tenue">Sin responsable</span>'}</td>` : ''}<td>${chipCaso(c.estado)}</td>
+          <td class="ocultar-movil">${p && c.estado !== 'cerrado' ? `<span class="${p.fecha < dia() ? 'rojo' : ''}">${fd(p.fecha)}</span> · ${esc(p.texto)}` : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
     };
     $('#kq').addEventListener('input', (e) => { fCaso.q = e.target.value; pintar(); });
-    [['kQuien', 'quien'], ['kArea', 'area']].forEach(([id, k]) => { const el = $('#' + id); if (el) el.addEventListener('change', (e) => { fCaso[k] = e.target.value; pintar(); }); });
+    const kq = $('#kQuien'); if (kq) kq.addEventListener('change', (e) => { fCaso.quien = e.target.value; pintar(); });
     v.onclick = (e) => {
       const b = e.target.closest('[data-vista]'); if (b) { fCaso.vista = b.dataset.vista; $$('[data-vista]', v).forEach((x) => x.setAttribute('aria-pressed', x === b)); pintar(); }
       if (e.target.closest('#kNuevo')) nuevoCaso();
     };
+    v.onchange = (e) => { const ch = e.target.closest('[data-hecha]'); if (!ch) return; const [caso, a] = buscarAct(ch.dataset.hecha); if (!a) return; ch.disabled = true; marcarHecha(caso, a); };
     pintar();
   };
 
   function nuevoCaso(cliente) {
     if (!db.clientes.length) { toast('Primero registre al cliente en Clientes'); return; }
-    abrir(`<div class="det-cabeza"><span class="cod">Nuevo caso</span><h2>Abrir un caso</h2></div>
-      <p class="explica">Para casos que llegan por solicitud del sitio, use "Abrir caso" en la solicitud: así queda enlazada.</p>
-      <form class="form-grid" id="ncForm">
-        <label class="ancho">Cliente<select id="ncCli" required><option value="">Elija…</option>${db.clientes.map((c) => `<option value="${esc(c.id)}" ${c.id === cliente ? 'selected' : ''}>${esc(c.nombre)} · ${esc(c.id)}</option>`).join('')}</select></label>
-        <label class="ancho">Título<input id="ncTitulo" required minlength="3" maxlength="200"></label>
-        <label>Área<select id="ncArea">${L.areas.map((a) => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select></label>
-        <label>Responsable<select id="ncResp" required>${opcPersonas(abogados(), '', 'Elija…')}</select></label>
-        <label class="ancho">Descripción<textarea id="ncDesc" rows="3" maxlength="2000"></textarea></label>
-        <button class="btn btn-primario ancho">Abrir caso</button></form>`);
-    $('#ncForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const cli = db.clientes.find((c) => c.id === $('#ncCli').value), titulo = $('#ncTitulo').value.trim(), area = $('#ncArea').value, resp = $('#ncResp').value, desc = $('#ncDesc').value.trim();
-      if (!cli || !resp) { toast('Elija el cliente y el responsable'); return; }
-      $('button', e.target).disabled = true;
+    dialogo('Casos', 'Nuevo caso',
+      `<label class="campo">Cliente<select name="cli" required><option value="">Elija…</option>${db.clientes.map((c) => `<option value="${esc(c.id)}" ${c.id === cliente ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>
+       <label class="campo">¿De qué se trata?<input name="titulo" required minlength="3" maxlength="200" placeholder="Ej.: Revisión de contrato"></label>
+       <label class="campo">Área<select name="area">${L.areas.map((a) => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select></label>
+       <label class="campo">Responsable<select name="resp" required>${opcPersonas(abogados(), '', 'Elija…')}</select></label>
+       <p class="explica">Si llegó por el sitio, mejor ábralo desde la solicitud: así queda enlazado.</p>`, 'Abrir caso', (d) => {
+      const cli = db.clientes.find((c) => c.id === $('[name=cli]', d).value), titulo = $('[name=titulo]', d).value.trim(), area = $('[name=area]', d).value, resp = $('[name=resp]', d).value;
       hacer((cod) => `Caso ${cod} abierto`, () => {
         const caso = { id: `CAS-${new Date().getFullYear()}-${String(db.casos.length + 14).padStart(4, '0')}`, cliente: cli.id, responsable: resp, area, titulo, estado: 'activo', abierto: new Date().toISOString(),
           actividades: [], movimientos: [{ fecha: new Date().toISOString(), texto: 'Caso abierto' }] };
         db.casos.unshift(caso); auditar(`Abrió el caso ${caso.id} para ${cli.nombre}`, 'casos'); return caso.id;
       }, async () => {
-        const [k] = await crear('casos', { cliente_id: cli.uuid, responsable_id: resp, especialidad_id: area, titulo, descripcion: desc });
+        const [k] = await crear('casos', { cliente_id: cli.uuid, responsable_id: resp, especialidad_id: area, titulo, descripcion: '' });
         await crear('movimientos_caso', { caso_id: k.id, texto: 'Caso abierto' }); return k.codigo;
-      }, (cod) => (cod ? detalleCaso(cod) : null));
+      }, (cod) => { if (cod) { actual = 'casos'; nav(); detalleCaso(cod); } });
     });
   }
 
+  const PASOS_CASO = [['activo', 'Activo'], ['en_tramite', 'En trámite'], ['en_espera', 'En espera'], ['cerrado', 'Cerrado']];
   function detalleCaso(id) {
-    const c = db.casos.find((x) => x.id === id);
-    if (!c) return;
+    const c = db.casos.find((x) => x.id === id); if (!c) return;
     const cli = clienteDe(c), admin = yo.rol === 'admin';
     const cart = admin && !db.sinFinanzas ? cartera().find((x) => x.caso === c) : null;
     const movsFin = admin ? db.finanzas.filter((f) => f.caso === c.id) : [];
-    const acts = [...c.actividades].sort((a, b) => a.fecha.localeCompare(b.fecha));
-    abrir(`<div class="det-cabeza"><span class="cod">${esc(c.id)} · abierto el ${fd(c.abierto)}</span><h2>${esc(c.titulo)}</h2>${chipCaso(c.estado)} <span class="chip">${esc(areaNombre(c.area))}</span></div>
-      <dl class="det-grid"><div><dt>Cliente</dt><dd>${cli.id ? `<button class="enlace" data-abrir="cliente:${esc(cli.id)}">${esc(cli.nombre)}</button>` : '—'}</dd></div><div><dt>Contacto</dt><dd>${contacto(cli.telefono, cli.correo)}</dd></div></dl>
-      <div class="det-seccion"><h3>Gestión</h3><div class="acciones">
-        <label>Estado<select id="cEstado">${opciones(ESTADOS_CASO, c.estado)}</select></label>
-        <label>Responsable<select id="cResp" ${admin ? '' : 'disabled'}>${opcPersonas(abogados(), c.responsable, 'Sin responsable')}</select></label></div></div>
-      ${admin && !db.sinFinanzas ? `<div class="det-seccion"><h3>Honorarios</h3>
-        <div class="mini-kpis"><div><span>Pactado</span><strong>${cop(cart ? cart.hon : 0)}</strong></div><div><span>Pagado</span><strong>${cop(cart ? cart.pag : 0)}</strong></div><div class="${cart && cart.vencido ? 'rojo' : ''}"><span>Saldo</span><strong>${cop(cart ? cart.saldo : 0)}</strong></div></div>
-        ${movsFin.length ? `<ul class="lista compacta">${movsFin.map((f) => `<li><time>${fd(f.fecha)}</time><span>${TIPO_FIN[f.tipo]} · ${esc(f.concepto)}</span><strong class="num">${cop(f.valor)}</strong></li>`).join('')}</ul>` : ''}
-        <div class="botonera"><button class="btn btn-borde" data-fin="pago">${ico('mas')}Pago</button><button class="btn btn-borde" data-fin="honorario">${ico('mas')}Honorario</button><button class="btn btn-borde" data-fin="gasto">${ico('mas')}Gasto</button></div></div>` : ''}
-      <div class="det-seccion"><h3>Actividades</h3>${acts.length ? `<ul class="lista compacta">${acts.map((a) => `<li class="${a.hecha ? 'hecha' : a.fecha < dia() ? 'vencida' : ''}"><time>${fd(a.fecha)}</time><span>${esc(a.texto)}</span><small>${a.hecha ? 'Hecha' : a.fecha < dia() ? 'Vencida' : ''}</small></li>`).join('')}</ul>` : vacio('Sin actividades.')}
-        <form class="form-grid" id="actForm"><label>Fecha<input type="date" id="aFecha" required></label><label>Actividad<input id="aTexto" maxlength="200" required placeholder="Ej.: Audiencia inicial"></label><button class="btn btn-primario ancho">Añadir actividad</button></form></div>
-      <div class="det-seccion"><h3>Historial</h3><ul class="linea-tiempo">${[...c.movimientos].reverse().map((m) => `<li><time>${fh(m.fecha)}</time>${esc(m.texto)}</li>`).join('')}</ul></div>`);
+    const acts = [...c.actividades].sort((a, b) => Number(a.hecha) - Number(b.hecha) || a.fecha.localeCompare(b.fecha));
+    const sigEstado = { activo: 'en_tramite', en_tramite: 'en_espera', en_espera: 'activo' }[c.estado];
+    abrir(`<section class="hero hero-caso">
+        <div class="hero-top"><p class="hero-eyebrow">${esc(c.id)} · ${esc(areaNombre(c.area))} · abierto el ${fd(c.abierto)}</p>${chipCaso(c.estado)}</div>
+        <h2>${esc(c.titulo)}</h2>
+        <p class="hero-meta">Cliente: ${cli.id ? `<button class="enlace-claro" data-abrir="cliente:${esc(cli.id)}">${esc(cli.nombre)}</button>` : '—'} · ${c.responsable ? `A cargo de ${c.responsable === yo.id ? 'usted' : esc(quien(c.responsable))}` : 'Sin responsable'}</p>
+        <div class="hero-acciones">${c.estado === 'cerrado' ? B('data-acc="reabrir"', 'Reabrir caso', 'btn-blanco')
+          : B('data-acc="actividad"', ico('mas') + 'Agregar actividad') + (admin && !db.sinFinanzas ? B('data-acc="pago"', ico('dinero') + 'Registrar pago', 'btn-blanco') : '')
+            + B(`data-acc="estado" data-estado="${sigEstado}"`, `Pasar a ${ESTADOS_CASO[sigEstado].toLowerCase()}`, 'btn-blanco') + B('data-acc="cerrar"', 'Cerrar caso', 'btn-fantasma')}</div></section>
+      <div class="ficha-cuerpo"><div class="ficha-principal">
+        <h3 class="sub-titulo">Actividades</h3>
+        ${acts.length ? `<ul class="tareas">${acts.map((a) => `<li class="${a.hecha ? 'hecha' : a.fecha < dia() ? 'vencida' : ''}">${a.hecha ? `<span class="hecha-ico">${ico('check')}</span>` : `<label class="check" title="Marcar como hecha"><input type="checkbox" data-hecha="${refAct(c, a)}"><span class="sr">Marcar como hecha</span></label>`}
+          <span><strong>${esc(a.texto)}</strong></span><time>${a.hecha ? 'Hecha' : a.fecha < dia() ? 'Venció ' + fd(a.fecha) : fd(a.fecha)}</time></li>`).join('')}</ul>` : '<div class="vacio-caja">Sin actividades. Use "Agregar actividad" para programar audiencias, términos o tareas.</div>'}
+        <h3 class="sub-titulo">Historial</h3><ul class="linea-tiempo">${[...c.movimientos].reverse().map((m) => `<li><time>${fh(m.fecha)}</time>${esc(m.texto)}</li>`).join('')}</ul>
+      </div><aside class="tarjeta datos"><h3 class="sub-titulo">Datos</h3>
+        <dl><div><dt>Cliente</dt><dd>${esc(cli.nombre || '—')}</dd></div><div><dt>Contacto</dt><dd>${contacto(cli.telefono, cli.correo) || '—'}</dd></div></dl>
+        <label class="campo">Estado<select id="cEstado">${opciones(ESTADOS_CASO, c.estado)}</select></label>
+        ${admin ? `<label class="campo">Responsable<select id="cResp">${opcPersonas(abogados(), c.responsable, 'Sin responsable')}</select></label>` : ''}
+        ${admin && !db.sinFinanzas ? `<h3 class="sub-titulo">Honorarios</h3><div class="mini-kpis"><div><span>Pactado</span><strong>${cop(cart ? cart.hon : 0)}</strong></div><div><span>Pagado</span><strong>${cop(cart ? cart.pag : 0)}</strong></div>
+          <div class="${cart && cart.vencido ? 'rojo' : ''}"><span>Saldo</span><strong>${cop(cart ? cart.saldo : 0)}</strong></div></div>
+          ${movsFin.length ? `<ul class="lista compacta">${movsFin.map((f) => `<li><time>${fd(f.fecha)}</time><span>${TIPO_FIN[f.tipo]}</span><strong class="num">${cop(f.valor)}</strong></li>`).join('')}</ul>` : ''}
+          <button type="button" class="enlace" data-acc="honorario">Registrar honorario pactado</button>` : ''}
+      </aside></div>`);
     const tras = () => detalleCaso(id);
-    $('#cEstado').addEventListener('change', (e) => {
-      const a = c.estado, n = e.target.value;
-      hacer('Estado del caso actualizado', () => {
-        c.estado = n; if (n === 'cerrado') c.cerrado = new Date().toISOString();
-        c.movimientos.push({ fecha: new Date().toISOString(), texto: `Estado: ${ESTADOS_CASO[a]} → ${ESTADOS_CASO[n]} (${yo.nombre})` });
-        auditar(`Cambió el caso ${c.id}: ${ESTADOS_CASO[a]} → ${ESTADOS_CASO[n]}`, 'casos');
-      }, () => editar('casos', c.uuid, { estado: n }), tras);
-    });
-    $('#cResp').addEventListener('change', (e) => {
-      const n = e.target.value || null;
-      hacer('Responsable actualizado', () => { c.responsable = n; c.movimientos.push({ fecha: new Date().toISOString(), texto: `Responsable: ${quien(n)}` }); auditar(`Asignó el caso ${c.id} a ${quien(n)}`, 'casos'); },
-        () => editar('casos', c.uuid, { responsable_id: n }), tras);
-    });
-    $$('[data-fin]').forEach((b) => b.addEventListener('click', () => formFinanzas(b.dataset.fin, c.id)));
-    $('#actForm').addEventListener('submit', (e) => {
-      e.preventDefault(); const f = $('#aFecha').value, tx = $('#aTexto').value.trim();
-      hacer('Actividad añadida', () => {
-        c.actividades.push({ fecha: f, texto: tx, hecha: false }); c.movimientos.push({ fecha: new Date().toISOString(), texto: `Actividad programada: ${tx}` });
-        auditar(`Programó una actividad en el caso ${c.id}`, 'casos');
-      }, async () => {
-        await crear('actividades_caso', { caso_id: c.uuid, fecha: f, texto: tx });
-        await crear('movimientos_caso', { caso_id: c.uuid, texto: `Actividad programada: ${tx}` });
-      }, tras);
-    });
+    const estado = (n) => { const a = c.estado; hacer(`Caso ${ESTADOS_CASO[n].toLowerCase()}`, () => {
+      c.estado = n; if (n === 'cerrado') c.cerrado = new Date().toISOString();
+      c.movimientos.push({ fecha: new Date().toISOString(), texto: `Estado: ${ESTADOS_CASO[a]} → ${ESTADOS_CASO[n]} (${yo.nombre})` }); auditar(`Cambió el caso ${c.id}: ${ESTADOS_CASO[a]} → ${ESTADOS_CASO[n]}`, 'casos');
+    }, () => editar('casos', c.uuid, { estado: n }), tras); };
+    const v = $('#vista');
+    v.onclick = (e) => {
+      const a = e.target.closest('[data-acc]'); if (!a) return;
+      const acc = a.dataset.acc;
+      if (acc === 'actividad') dialogo(esc(c.id), 'Agregar actividad', `<label class="campo">¿Qué hay que hacer?<input name="t" required maxlength="200" placeholder="Ej.: Audiencia inicial, radicar memorial"></label>
+        <label class="campo">¿Para cuándo?<input type="date" name="f" required value="${dia(1)}"></label>`, 'Agregar', (d) => {
+        const tx = $('[name=t]', d).value.trim(), f = $('[name=f]', d).value;
+        hacer('Actividad agregada', () => { c.actividades.push({ fecha: f, texto: tx, hecha: false }); c.movimientos.push({ fecha: new Date().toISOString(), texto: `Actividad programada: ${tx}` }); auditar(`Programó una actividad en el caso ${c.id}`, 'casos'); },
+          async () => { await crear('actividades_caso', { caso_id: c.uuid, fecha: f, texto: tx }); await crear('movimientos_caso', { caso_id: c.uuid, texto: `Actividad programada: ${tx}` }); }, tras);
+      });
+      if (acc === 'pago' || acc === 'honorario') formFinanzas(acc, c.id, tras);
+      if (acc === 'estado') estado(a.dataset.estado);
+      if (acc === 'reabrir') estado('activo');
+      if (acc === 'cerrar') dialogo(esc(c.id), '¿Cerrar el caso?', '<p class="explica">Sale de la lista de casos activos. Se puede reabrir después.</p>', 'Cerrar caso', () => estado('cerrado'));
+    };
+    v.onchange = (e) => {
+      if (e.target.id === 'cEstado') return estado(e.target.value);
+      if (e.target.id === 'cResp') { const n = e.target.value || null; return hacer('Responsable actualizado', () => { c.responsable = n; c.movimientos.push({ fecha: new Date().toISOString(), texto: `Responsable: ${quien(n)}` }); auditar(`Asignó el caso ${c.id} a ${quien(n)}`, 'casos'); },
+        () => editar('casos', c.uuid, { responsable_id: n }), tras); }
+      const ch = e.target.closest('[data-hecha]'); if (ch) { const [caso, a] = buscarAct(ch.dataset.hecha); if (a) { ch.disabled = true; marcarHecha(caso, a, tras); } }
+    };
   }
 
   // Clientes
@@ -741,42 +844,38 @@
     pintar();
   };
 
-  function formFinanzas(tipo, caso) {
-    abrir(`<div class="det-cabeza"><span class="cod">Finanzas</span><h2>Registrar movimiento</h2></div>
-      <form class="form-grid" id="finForm">
-        <label>Tipo<select id="fiTipo">${opciones({ pago: 'Pago recibido', honorario: 'Honorario pactado', gasto: 'Gasto' }, tipo)}</select></label>
-        <label>Fecha<input type="date" id="fiFecha" value="${dia()}" required></label>
-        <label class="ancho">Caso<select id="fiCaso"><option value="">Gasto general de la oficina</option>${db.casos.map((c) => `<option value="${esc(c.id)}" ${c.id === caso ? 'selected' : ''}>${esc(c.id)} · ${esc(clienteDe(c).nombre || '')} · ${esc(c.titulo)}</option>`).join('')}</select></label>
-        <label class="ancho">Concepto<input id="fiConcepto" required minlength="2" maxlength="200" placeholder="Ej.: Anticipo de honorarios"></label>
-        <label>Valor en pesos<input id="fiValor" required inputmode="numeric" placeholder="0" autocomplete="off"></label>
-        <label data-solo="honorario">Fecha límite de pago<input type="date" id="fiVence"></label>
-        <label data-solo="pago gasto">Medio<select id="fiMedio">${opciones(MEDIOS, 'transferencia')}</select></label>
-        <label class="ancho">Referencia<input id="fiRef" maxlength="120" placeholder="N.º de factura, comprobante o transferencia"></label>
-        <p class="explica ancho" id="fiAyuda"></p>
-        <button class="btn btn-primario ancho">Guardar</button></form>`);
+  function formFinanzas(tipo, caso, despues) {
     const ayuda = { pago: 'Dinero que el cliente ya pagó. Reduce el saldo del caso.', honorario: 'Lo que se pactó cobrar por el caso. Aumenta el saldo por cobrar.', gasto: 'Pagos que hizo la firma (copias, aranceles, desplazamientos). Si no es de un caso, deje "Gasto general de la oficina".' };
-    const ajustar = () => { const t = $('#fiTipo').value; $$('[data-solo]').forEach((l) => (l.hidden = !l.dataset.solo.split(' ').includes(t))); $('#fiAyuda').textContent = ayuda[t]; $('#fiCaso').required = t !== 'gasto'; $('#fiCaso').options[0].textContent = t === 'gasto' ? 'Gasto general de la oficina' : 'Elija el caso…'; };
-    $('#fiTipo').addEventListener('change', ajustar); ajustar();
-    const val = $('#fiValor');
-    val.addEventListener('input', () => { const n = val.value.replace(/\D/g, '').slice(0, 12); val.value = n ? (+n).toLocaleString('es-CO') : ''; });
-    $('#finForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const t = $('#fiTipo').value, k = $('#fiCaso').value || null, valor = +val.value.replace(/\D/g, '');
-      if (!valor) { toast('Escriba el valor'); val.focus(); return; }
-      if (t !== 'gasto' && !k) { toast('Elija el caso'); return; }
-      const fila = { tipo: t, concepto: $('#fiConcepto').value.trim(), valor, fecha: $('#fiFecha').value, vence: t === 'honorario' ? $('#fiVence').value || null : null,
-        medio: t === 'honorario' ? null : $('#fiMedio').value, referencia: $('#fiRef').value.trim() };
-      $('button', e.target).disabled = true;
+    const d = dialogo('Finanzas', 'Registrar movimiento', `
+      <label class="campo">Tipo<select name="tipo">${opciones({ pago: 'Pago recibido', honorario: 'Honorario pactado', gasto: 'Gasto' }, tipo)}</select></label>
+      <label class="campo">Caso<select name="caso"><option value="">Gasto general de la oficina</option>${db.casos.map((c) => `<option value="${esc(c.id)}" ${c.id === caso ? 'selected' : ''}>${esc(c.id)} · ${esc(clienteDe(c).nombre || '')} · ${esc(c.titulo)}</option>`).join('')}</select></label>
+      <label class="campo">Concepto<input name="concepto" required minlength="2" maxlength="200" placeholder="Ej.: Anticipo de honorarios"></label>
+      <div class="modal-fila"><label class="campo">Valor en pesos<input name="valor" required inputmode="numeric" placeholder="0" autocomplete="off"></label>
+        <label class="campo">Fecha<input type="date" name="fecha" value="${dia()}" required></label></div>
+      <label class="campo" data-solo="honorario">Fecha límite de pago<input type="date" name="vence"></label>
+      <label class="campo" data-solo="pago gasto">Medio<select name="medio">${opciones(MEDIOS, 'transferencia')}</select></label>
+      <label class="campo">Referencia<input name="ref" maxlength="120" placeholder="N.º de factura, comprobante o transferencia"></label>
+      <p class="explica" data-ayuda></p>`, 'Guardar', () => {
+      const t = f('tipo').value, k = f('caso').value || null, valor = +f('valor').value.replace(/\D/g, '');
+      if (!valor) { toast('Escriba el valor'); f('valor').focus(); return false; }
+      if (t !== 'gasto' && !k) { toast('Elija el caso'); return false; }
+      const fila = { tipo: t, concepto: f('concepto').value.trim(), valor, fecha: f('fecha').value, vence: t === 'honorario' ? f('vence').value || null : null,
+        medio: t === 'honorario' ? null : f('medio').value, referencia: f('ref').value.trim() };
       hacer(`${TIPO_FIN[t]} registrado: ${cop(valor)}`, () => {
         db.finanzas.unshift(Object.assign({ id: 'f' + Date.now(), caso: k, creado: new Date().toISOString() }, fila)); auditar(`Registró ${TIPO_FIN[t].toLowerCase()} de ${cop(valor)}${k ? ' en el caso ' + k : ''}`, 'finanzas');
-      }, () => crear('finanzas', Object.assign({ caso_id: k ? db.casos.find((c) => c.id === k).uuid : null }, fila)), (r) => (r === undefined && modo === 'real' ? null : k && actual !== 'finanzas' ? detalleCaso(k) : cerrar()));
+      }, () => crear('finanzas', Object.assign({ caso_id: k ? db.casos.find((c) => c.id === k).uuid : null }, fila)), despues);
     });
+    const f = (n) => $(`[name=${n}]`, d);
+    const ajustar = () => { const t = f('tipo').value; $$('[data-solo]', d).forEach((l) => (l.hidden = !l.dataset.solo.split(' ').includes(t))); $('[data-ayuda]', d).textContent = ayuda[t];
+      f('caso').required = t !== 'gasto'; f('caso').options[0].textContent = t === 'gasto' ? 'Gasto general de la oficina' : 'Elija el caso…'; };
+    f('tipo').addEventListener('change', ajustar); ajustar();
+    f('valor').addEventListener('input', (e) => { const n = e.target.value.replace(/\D/g, '').slice(0, 12); e.target.value = n ? (+n).toLocaleString('es-CO') : ''; });
   }
 
   // Equipo
   VISTAS.equipo = (v) => {
-    const filasPerm = [['Resumen, solicitudes, agenda y clientes', 'solicitudes'], ['Asignar solicitudes', 'asignar'], ['Abrir caso desde una solicitud', 'convertir'], ['Ver y gestionar casos', 'casos'],
-      ['Crear clientes y casos directamente', 'crear'], ['Supervisar al equipo', 'supervisar'], ['Finanzas', 'finanzas'], ['Gestionar equipo', 'equipo'], ['Ver actividad', 'actividad'], ['Editar contenido del sitio', 'contenido']];
+    const filasPerm = [['Solicitudes y clientes', 'solicitudes'], ['Tomar solicitudes de la bandeja', 'tomar'], ['Asignar solicitudes a otros', 'asignar'], ['Abrir caso desde una solicitud', 'convertir'], ['Ver y gestionar casos', 'casos'],
+      ['Crear clientes y casos directamente', 'crear'], ['Supervisar al equipo', 'supervisar'], ['Finanzas', 'finanzas'], ['Gestionar equipo', 'equipo'], ['Resumen y actividad', 'actividad']];
     const admins = db.equipo.filter((u) => u.rol === 'admin').length;
     // Nunca uno mismo ni el último administrador: el panel quedaría sin quien lo gestione
     const quitable = (u) => puede('equipo') && u.id !== yo.id && !(u.rol === 'admin' && admins < 2);
@@ -836,45 +935,6 @@
     $('#aQuien').addEventListener('change', (e) => { fAct.quien = e.target.value; pintar(); });
     $('#aTabla').addEventListener('change', (e) => { fAct.tabla = e.target.value; pintar(); });
     pintar();
-  };
-
-  // Contenido
-  let pestana = 'areas';
-  VISTAS.contenido = (v) => {
-    if (modo === 'real') {
-      v.innerHTML = '<p class="aviso oro">La edición de contenido desde el panel todavía no está conectada a Supabase. Por ahora el sitio público toma sus textos de <code>assets/js/datos.js</code> y los cambios se hacen allí.</p>';
-      return;
-    }
-    db.contenido = db.contenido || {};
-    const tabs = [['areas', 'Áreas de práctica'], ['equipo', 'Equipo público'], ['articulos', 'Artículos'], ['faqs', 'Preguntas frecuentes'], ['contacto', 'Contacto']];
-    const datos = { areas: L.areas, equipo: L.equipo, articulos: L.articulos, faqs: L.faqs };
-    let html = `<p class="aviso oro">Los cambios se guardan en este navegador y se ven en el sitio al recargarlo. En producción se guardarán en Supabase y se publicarán para todos los visitantes.</p>
-      <div class="pestanas" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${k === pestana}">${t}</button>`).join('')}</div><div class="tarjeta">`;
-    const campo = (i, k, label, val, area) => `<label class="${area ? 'ancho' : ''}">${label}${area ? `<textarea data-i="${i}" data-k="${k}" rows="3">${esc(val)}</textarea>` : `<input data-i="${i}" data-k="${k}" value="${esc(val)}">`}</label>`;
-    if (pestana === 'contacto') {
-      html += `<form class="form-grid" id="contForm">${Object.entries(L.contacto).filter(([k]) => !['nombre', 'lema'].includes(k)).map(([k, val]) => `<label>${k}<input data-k="${k}" value="${esc(Array.isArray(val) ? val.join(', ') : val)}"></label>`).join('')}<button class="btn btn-primario ancho">Guardar contacto</button></form>`;
-    } else {
-      const lista = datos[pestana];
-      html += `<form id="contForm">${lista.map((x, i) => `<fieldset class="bloque"><div class="form-grid">${
-        pestana === 'areas' ? campo(i, 'nombre', 'Nombre', x.nombre) + campo(i, 'corto', 'Nombre corto', x.corto) + campo(i, 'resumen', 'Descripción', x.resumen, 1) + campo(i, 'ampliado', 'Información ampliada', x.ampliado, 1)
-        : pestana === 'equipo' ? campo(i, 'nombre', 'Nombre', x.nombre) + campo(i, 'cargo', 'Cargo', x.cargo) + campo(i, 'especialidad', 'Especialidad (separe varias con /)', [].concat(x.especialidad || []).join(' / ')) + campo(i, 'bio', 'Descripción profesional', x.bio, 1)
-        : pestana === 'articulos' ? campo(i, 'titulo', 'Título', x.titulo, 1) + campo(i, 'cat', 'Categoría', x.cat) + campo(i, 'fecha', 'Fecha (AAAA-MM-DD)', x.fecha) + campo(i, 'resumen', 'Resumen', x.resumen, 1)
-        : campo(i, 'p', 'Pregunta', x.p, 1) + campo(i, 'r', 'Respuesta', x.r, 1)}</div></fieldset>`).join('')}<button class="btn btn-primario">Guardar cambios</button></form>`;
-    }
-    v.innerHTML = html + '</div>';
-    v.querySelector('.pestanas').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { pestana = b.dataset.tab; VISTAS.contenido(v); } };
-    $('#contForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (pestana === 'contacto') {
-        const c = {}; $$('[data-k]', e.target).forEach((i) => (c[i.dataset.k] = i.dataset.k === 'telefonos' ? i.value.split(',').map((s) => s.trim()).filter(Boolean) : i.value.trim()));
-        db.contenido.contacto = c; Object.assign(L.contacto, c);
-      } else {
-        const lista = datos[pestana];
-        $$('[data-i]', e.target).forEach((i) => { const val = i.value.trim(); lista[+i.dataset.i][i.dataset.k] = pestana === 'equipo' && i.dataset.k === 'especialidad' ? val.split(/\s*\/\s*/).filter(Boolean) : val; });
-        db.contenido[pestana] = lista;
-      }
-      auditar(`Editó el contenido del sitio: ${tabs.find((t) => t[0] === pestana)[1]}`); guardar(); toast('Contenido guardado. Recargue el sitio para verlo.');
-    });
   };
 
   /* ===== Datos de demostración (todos ficticios) ===== */
@@ -951,7 +1011,7 @@
     ins.className = 'insignia ' + (demo ? 'demo' : 'real');
     ins.title = demo ? 'Datos ficticios guardados solo en este navegador' : 'Datos reales de Supabase; los permisos los aplica la base de datos';
     let mod = location.hash.slice(1);
-    if (!VISTAS[mod]) { try { mod = sessionStorage.getItem('litigar-mod') || 'resumen'; } catch (e) { mod = 'resumen'; } }
+    if (!VISTAS[mod]) { try { mod = sessionStorage.getItem('litigar-mod') || inicio(); } catch (e) { mod = inicio(); } }
     ir(mod);
   }
   function entrarDemo() {
@@ -1001,7 +1061,7 @@
   });
   $('#reiniciar').addEventListener('click', () => {
     if (!confirm('¿Restablecer los datos de demostración? Se borran los cambios hechos en este navegador.')) return;
-    db = L.semilla(); completarDemo(); guardar(); yo = db.equipo[0]; llenarVerComo(); pintarYo(); cerrar(); ir('resumen'); toast('Datos de demostración restablecidos');
+    db = L.semilla(); completarDemo(); guardar(); yo = db.equipo[0]; llenarVerComo(); pintarYo(); cerrar(); ir(inicio()); toast('Datos de demostración restablecidos');
   });
   $('#menuMovil').addEventListener('click', () => $('#lateral').classList.toggle('abierto'));
 

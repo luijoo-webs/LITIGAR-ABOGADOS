@@ -61,3 +61,28 @@ end $$;
 
 revoke execute on function public.convertir_cita(uuid, text, text, uuid) from public, anon;
 grant execute on function public.convertir_cita(uuid, text, text, uuid) to authenticated;
+
+-- ---------- Bandeja compartida (como en el panel de RG) ----------
+-- Todo el equipo ve las solicitudes sin asignar para poder tomarlas; las asignadas solo las ve quien las atiende
+-- (y administración/asistentes).
+drop policy citas_ver on public.citas;
+create policy citas_ver on public.citas for select to authenticated
+  using (public.gestiona_bandeja() or asignado_a = auth.uid() or (asignado_a is null and public.es_staff()));
+
+-- Tomar una solicitud de la bandeja (solo si sigue libre: dos personas no pueden tomar la misma).
+create or replace function public.tomar_cita(p_cita uuid) returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(public.mi_rol(), '') not in ('admin', 'abogado') then raise exception 'Solo abogados y administradores toman solicitudes'; end if;
+  update public.citas set asignado_a = auth.uid() where id = p_cita and asignado_a is null;
+  return found;
+end $$;
+
+-- Devolver a la bandeja una solicitud propia.
+create or replace function public.soltar_cita(p_cita uuid) returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  update public.citas set asignado_a = null where id = p_cita and (asignado_a = auth.uid() or public.gestiona_bandeja());
+  return found;
+end $$;
+
+revoke execute on function public.tomar_cita(uuid), public.soltar_cita(uuid) from public, anon;
+grant execute on function public.tomar_cita(uuid), public.soltar_cita(uuid) to authenticated;
