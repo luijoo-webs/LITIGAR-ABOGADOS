@@ -1,4 +1,4 @@
-/* Datos compartidos del preview: contenido del sitio, reglas de clasificación y almacenamiento de demostración.
+/* Datos compartidos del sitio y del panel: contenido del sitio y reglas de clasificación.
    En producción este contenido sale de Supabase (tablas contenido_sitio, especialidades, perfiles, articulos, reglas_clasificacion). */
 (function () {
   const PROV = 'Provisional';
@@ -151,36 +151,5 @@
     cerrada: 'Cerrada',
   };
 
-  /* Almacenamiento de demostración: localStorage, solo en este navegador.
-     shortcut: sin servidor ni autenticación; en producción se reemplaza por llamadas a Supabase (ver supabase/schema.sql). */
-  const KEY = 'litigar-demo-v1';
-  const store = {
-    leer() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } },
-    guardar(db) { try { localStorage.setItem(KEY, JSON.stringify(db)); return true; } catch (e) { return false; } },
-    borrar() { try { localStorage.removeItem(KEY); } catch (e) {} },
-  };
-
-  let seq = 0;
-  const codigo = (pref) => `${pref}-${new Date().getFullYear()}-${String(Date.now() % 100000 + seq++).padStart(5, '0')}`;
-
-  // Guarda una solicitud del sitio público en la base de demostración (la crea si no existe).
-  function crearSolicitud(datos) {
-    const db = store.leer() || window.LITIGAR.semilla();
-    const c = clasificar(datos, db.reglas);
-    const sol = Object.assign({}, datos, {
-      id: codigo('SOL'), creada: new Date().toISOString(), estado: c.estadoSugerido,
-      puntaje: c.puntaje, prioridad: c.prioridad, asignado: null, notas: [], archivada: false, origen: 'Sitio web',
-    });
-    db.solicitudes.unshift(sol);
-    db.auditoria.unshift({ fecha: sol.creada, quien: 'Sitio web', accion: `Nueva solicitud ${sol.id} (${c.puntaje} pts, sugerido: ${estados[c.estadoSugerido]})` });
-    return store.guardar(db) ? sol : null;
-  }
-
-  // Contenido editado desde el panel de demostración (en producción viene de Supabase).
-  const editado = (store.leer() || {}).contenido || {};
-  [[areas, editado.areas], [equipo, editado.equipo], [articulos, editado.articulos], [faqs, editado.faqs]]
-    .forEach(([base, nuevo]) => Array.isArray(nuevo) && nuevo.forEach((x, i) => base[i] && Object.assign(base[i], x)));
-  if (editado.contacto) Object.assign(contacto, editado.contacto);
-
-  window.LITIGAR = { PROV, contacto, areas, pasos, equipo, articulos, faqs, asistente, reglasBase, clasificar, estados, store, codigo, crearSolicitud };
+  window.LITIGAR = { PROV, contacto, areas, pasos, equipo, articulos, faqs, asistente, reglasBase, clasificar, estados };
 })();

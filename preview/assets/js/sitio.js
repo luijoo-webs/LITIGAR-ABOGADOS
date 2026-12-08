@@ -337,19 +337,15 @@
       });
       const t = await r.json().catch(() => null);
       if (!r.ok) throw new Error((t && t.message) || 'Error ' + r.status);
-      return { codigo: t, real: true };
+      return { codigo: t };
     }
-    const db = L.store.leer() || L.semilla(); db.citas = db.citas || [];
-    const codigo = `CIT-${hoy.getFullYear()}-${String(db.citas.length + 1).padStart(5, '0')}`;
-    db.citas.unshift(Object.assign({ id: codigo, estado: 'pendiente', creada: new Date().toISOString(), notas: '' }, d)); L.store.guardar(db);
-    return { codigo, real: false };
+    throw new Error('El formulario no está configurado');
   }
   const mensajeError = (err) => `No pudimos enviar su solicitud${/Demasiadas|fecha|autoriz|servicio|cotizar/.test(err.message) ? ': ' + esc(err.message) : ''}. Intente de nuevo o <a href="${c.whatsapp}" target="_blank" rel="noopener">escríbanos por WhatsApp</a>.`;
   const exitoHtml = (d, res) => `<div class="cita-exito"><svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
       <h3 tabindex="-1" id="citaOk">Recibimos su solicitud, ${esc(d.nombre)}</h3><p>Su código de seguimiento es</p><div class="codigo">${esc(res.codigo)}</div>
       <p>${d.tipo === 'cita' ? 'Una persona del equipo le contactará para confirmar el día y la hora. Hasta entonces la cita no está confirmada.' : 'El equipo revisará lo que necesita y le enviará la cotización por el medio que indicó.'}</p>
-      <a class="btn btn-tinta btn-sm" target="_blank" rel="noopener" href="https://wa.me/${c.oficinaWa}?text=${encodeURIComponent('Hola, acabo de enviar la solicitud ' + res.codigo + ' desde la página web de Litigar.')}">Avisar a la oficina por WhatsApp</a>
-      ${res.real ? '' : '<p class="aviso-demo"><strong>Vista previa:</strong> se guardó solo en este navegador; no se envió a la firma.</p>'}</div>`;
+      <a class="btn btn-tinta btn-sm" target="_blank" rel="noopener" href="https://wa.me/${c.oficinaWa}?text=${encodeURIComponent('Hola, acabo de enviar la solicitud ' + res.codigo + ' desde la página web de Litigar.')}">Avisar a la oficina por WhatsApp</a></div>`;
 
   /* ===== Formulario rápido por área (en el cajón lateral) ===== */
   function formularioArea(id) {

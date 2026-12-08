@@ -1,6 +1,4 @@
-/* Panel administrativo de Litigar. Dos modos con la misma interfaz:
-   - Conectado: sesión real de Supabase Auth; lee y escribe en Supabase y los permisos los impone RLS.
-   - Demostración: datos ficticios en localStorage; nunca toca Supabase. */
+/* Panel administrativo de Litigar: sesión de Supabase Auth; lee y escribe en Supabase y los permisos los impone RLS. */
 (function () {
   const L = window.LITIGAR;
   const $ = (s, el = document) => el.querySelector(s);
@@ -31,8 +29,7 @@
 
   const C = window.LITIGAR_CONFIG || {};
   const CONFIGURADO = !!(C.supabaseUrl && C.supabaseKey);
-  let modo = null, db = null, ses = null, yo = null; // modo: 'real' | 'demo'
-  const guardar = () => { if (modo === 'demo') L.store.guardar(db); };
+  let db = null, ses = null, yo = null;
 
   // Permisos por rol (mismo criterio que las políticas RLS de la base de datos).
   const PERMISOS = {
@@ -46,8 +43,8 @@
   const puede = (p) => PERMISOS[yo.rol].includes(p);
   const quien = (id) => (db.equipo.find((u) => u.id === id) || {}).nombre || 'Sin asignar';
   const abogados = () => db.equipo.filter((u) => u.rol === 'abogado' || u.rol === 'admin');
-  // En modo conectado la actividad la escriben los triggers de la base de datos.
-  const auditar = (accion, tabla = '') => { if (modo === 'demo') db.auditoria.unshift({ fecha: new Date().toISOString(), quien: yo.nombre, quienId: yo.id, accion, tabla }); };
+  // La actividad la escriben los triggers de la base de datos; esto queda solo como marca en el código de cada cambio.
+  const auditar = () => {};
 
   // Como en la base de datos: el abogado ve las suyas y las que siguen libres en la bandeja
   const misCitas = () => db.citas.filter((c) => yo.rol !== 'abogado' || c.asignado === yo.id || !c.asignado);
@@ -196,19 +193,18 @@
     };
   }
 
-  // Ejecuta un cambio en el modo activo, recarga si es real y vuelve a pintar.
-  async function hacer(ok, demo, real, despues) {
+  // Guarda un cambio en Supabase, recarga los datos y vuelve a pintar.
+  // shortcut: el segundo argumento (cambio local) quedó de la antigua demostración y no se usa; borrarlo de cada llamada si se toca este código.
+  async function hacer(ok, _local, real, despues) {
     let r;
-    if (modo === 'real') {
-      try { r = await real(); } catch (e) { toast('No se guardó: ' + e.message); if (despues) despues(); return; }
-      try { await cargar(); } catch (e) { toast('Guardado, pero no se pudo recargar: ' + e.message); return; }
-    } else { r = demo(); guardar(); }
+    try { r = await real(); } catch (e) { toast('No se guardó: ' + e.message); if (despues) despues(); return; }
+    try { await cargar(); } catch (e) { toast('Guardado, pero no se pudo recargar: ' + e.message); return; }
     enFicha = false; nav(); pintarVista(); toast(typeof ok === 'function' ? ok(r) : ok); if (despues) despues(r);
   }
 
   /* ===== Navegación ===== */
   const MODULOS = [
-    ['solicitudes', 'Solicitudes', 'dia', 'Lo que llega desde el sitio: tome una, confirme la cita y abra el caso'],
+    ['solicitudes', 'Solicitudes', 'dia', 'Lo que llega desde el sitio web'],
     ['casos', 'Casos', 'dia', 'Expedientes en curso, sus actividades y su responsable'],
     ['clientes', 'Clientes', 'dia', 'Personas y empresas que representa la firma'],
     ['resumen', 'Resumen', 'adm', 'Lo que necesita atención hoy y esta semana'],
@@ -234,7 +230,7 @@
     const m = MODULOS.find((x) => x[0] === mod);
     $('#titulo').textContent = m[1]; $('#bajada').textContent = m[3];
     $('#eyebrow').textContent = mod === inicio() ? `${saludo()}, ${primerNombre(yo.nombre)}` : GRUPOS[m[2]];
-    const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null;
+    const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null; $('#barraExtra').innerHTML = '';
     pintarVista();
     v.focus({ preventScroll: true }); scrollTo(0, 0);
     $('#lateral').classList.remove('abierto');
@@ -249,7 +245,7 @@
   // La ficha de una solicitud, caso o cliente se abre en la misma página, con "Volver" (como en RG)
   let enFicha = false;
   function abrir(html) {
-    const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null;
+    const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null; $('#barraExtra').innerHTML = '';
     const m = MODULOS.find((x) => x[0] === actual);
     $('#titulo').textContent = m[1]; $('#bajada').textContent = m[3];
     v.innerHTML = `<div class="ficha"><button type="button" class="volver" id="volver">${ico('volver')}Volver a ${m[1].toLowerCase()}</button>${html}</div>`;
@@ -355,10 +351,12 @@
   }
 
   VISTAS.solicitudes = (v) => {
-    v.innerHTML = `<div class="seg-barra"><div class="segmento" role="tablist" aria-label="Vista de solicitudes">${[['bandeja', 'Bandeja'], ['todas', 'Buscar en todas']].map(([k, t]) =>
-      `<button type="button" role="tab" data-modo="${k}" aria-selected="${modoSol === k}" aria-pressed="${modoSol === k}">${t}</button>`).join('')}</div></div><div id="solZona"></div>`;
+    const ex = $('#barraExtra');
+    ex.innerHTML = `<div class="segmento" role="tablist" aria-label="Vista de solicitudes">${[['bandeja', 'Bandeja'], ['todas', 'Buscar en todas']].map(([k, t]) =>
+      `<button type="button" role="tab" data-modo="${k}" aria-selected="${modoSol === k}" aria-pressed="${modoSol === k}">${t}</button>`).join('')}</div>`;
+    ex.onclick = (e) => { const b = e.target.closest('[data-modo]'); if (b) { modoSol = b.dataset.modo; pintarVista(); } };
+    v.innerHTML = '<div id="solZona"></div>';
     v.onclick = (e) => {
-      const b = e.target.closest('[data-modo]'); if (b) { modoSol = b.dataset.modo; pintarVista(); return; }
       const t = e.target.closest('[data-tomar]'); if (t) { t.disabled = true; tomar(t.dataset.tomar); }
     };
     v.onchange = (e) => { const s = e.target.closest('[data-asig-cita]'); if (!s || !s.value) return; s.disabled = true; asignarCita(db.citas.find((x) => x.id === s.dataset.asigCita), s.value); };
@@ -388,7 +386,7 @@
         <div class="qgrid">${cola.map((c) => `<article class="q${esperaClase(c.creada)}"><div class="q-top"><b class="cod">${esc(c.id)}</b><span class="q-espera" title="Tiempo esperando">${ico('reloj')}${hace(c.creada).replace('hace ', '')}</span></div>
           <h3>${esc(nombreCita(c))}</h3>${chipsServ(c)}<p class="q-tipo">${TIPO_CITA[c.tipo || 'cita']}${c.modalidad ? ' · ' + MODALIDAD[c.modalidad] : ''}</p>
           ${c.mensaje ? `<p class="q-msg">“${esc(c.mensaje.slice(0, 160))}${c.mensaje.length > 160 ? '…' : ''}”</p>` : ''}
-          <div class="q-acciones">${toma ? `<button class="btn btn-primario btn-sm" data-tomar="${esc(c.id)}">Tomar</button>` : ''}${puede('asignar') ? `<select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select>` : ''}
+          <div class="q-acciones">${toma ? `<button class="btn btn-primario btn-sm" data-tomar="${esc(c.id)}">Tomar</button>` : ''}${!toma && puede('asignar') ? `<select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select>` : ''}
           <button class="btn btn-borde btn-sm" data-abrir="cita:${esc(c.id)}">Ver</button></div></article>`).join('') || '<div class="vacio-caja">No hay solicitudes por tomar.</div>'}</div></section>
       ${pendMias.length || confirmadas.length ? `<section class="bloque"><div class="bloque-cab"><h2>A su cargo</h2></div>${tablaCitas([...pendMias, ...confirmadas], false)}</section>` : ''}
       ${sinCaso.length && puede('convertir') ? `<section class="bloque"><div class="bloque-cab"><h2>Atendidas: ¿abrimos caso?</h2><span class="nota-vista">Si la persona contrató a la firma, abra su caso desde la solicitud</span></div>${tablaCitas(sinCaso, false)}</section>` : ''}
@@ -811,14 +809,8 @@
       <div class="etiquetas"><span class="rol-${u.rol}">${ROLES[u.rol]}</span>${u.areas.map((a) => `<span>${esc(areaCorta(a))}</span>`).join('')}</div>
       ${quitable(u) ? `<button type="button" class="btn-quitar" data-quitar-u="${esc(u.id)}">Quitar del equipo</button>` : ''}</div></article>`).join('')}</div>
       <div class="rejilla" style="margin-top:18px">
-        <section class="tarjeta"><header><h2>Añadir integrante</h2></header>${modo === 'real'
-          ? `<p class="explica" style="margin-top:0">Invitar desde el panel necesita una función del servidor (Edge Function) que todavía no está implementada. Por ahora:</p>
-          <ol class="explica"><li>Invite a la persona en Supabase → Authentication → Users.</li><li>Asígnele el rol en el editor SQL:<br><code>update public.perfiles set rol = 'abogado', activo = true where correo = '…';</code></li></ol>`
-          : `<p class="explica" style="margin-top:0">En la demostración solo se añade a la lista local de este navegador.</p>
-          <form class="form-grid" id="uForm"><label>Nombre<input id="uNombre" required maxlength="80"></label><label>Correo<input id="uCorreo" type="email" required maxlength="120"></label>
-          <label>Rol<select id="uRol">${opciones({ abogado: 'Abogado', asistente: 'Asistente', admin: 'Administrador' })}</select></label>
-          <div class="ancho"><span class="etq">Especialidades</span><div class="areas-check">${L.areas.map((a) => `<label><input type="checkbox" value="${a.id}"> ${esc(a.corto)}</label>`).join('')}</div></div>
-          <button class="btn btn-primario ancho">Añadir</button></form>`}</section>
+        <section class="tarjeta"><header><h2>Añadir a una persona</h2></header>
+          <p class="explica" style="margin-top:0">Las cuentas nuevas se crean en Supabase (Authentication → Users) y luego se les asigna el rol. Pida este paso a quien administra la plataforma.</p></section>
         <section class="tarjeta"><header><h2>Qué puede hacer cada rol</h2></header><ul class="roles">
           <li><strong>Administrador</strong>Todo: asigna, ve finanzas y gestiona el equipo.</li>
           <li><strong>Abogado</strong>Toma solicitudes de la bandeja y lleva sus propios casos.</li>
@@ -827,16 +819,11 @@
     $('.personas', v).addEventListener('click', (e) => {
       const b = e.target.closest('[data-quitar-u]'); if (!b) return;
       const u = db.equipo.find((x) => x.id === b.dataset.quitarU); if (!u || !quitable(u)) return;
-      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes, citas y casos se conservan; reasígnelos desde Supervisar.${modo === 'real' ? '\n\nSu cuenta no se borra: se desactiva y se puede reactivar desde Supabase.' : ''}`)) return;
+      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes, citas y casos se conservan; reasígnelos desde Supervisar.\n\nSu cuenta no se borra: se desactiva y se puede reactivar desde Supabase.`)) return;
       b.disabled = true;
       hacer(`${u.nombre} ya no tiene acceso al panel`,
-        () => { db.equipo = db.equipo.filter((x) => x.id !== u.id); auditar(`Quitó a ${u.nombre} del equipo`, 'perfiles'); if (modo === 'demo') llenarVerComo(); },
+        () => { db.equipo = db.equipo.filter((x) => x.id !== u.id); auditar(`Quitó a ${u.nombre} del equipo`, 'perfiles'); },
         () => editar('perfiles', u.id, { activo: false }));
-    });
-    if (modo === 'demo') $('#uForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const u = { id: 'u' + Date.now(), nombre: $('#uNombre').value.trim(), correo: $('#uCorreo').value.trim(), rol: $('#uRol').value, areas: $$('.areas-check input:checked', e.target).map((i) => i.value) };
-      hacer('Integrante añadido (solo en la demostración)', () => { db.equipo.push(u); auditar(`Añadió a ${u.nombre} como ${ROLES[u.rol].toLowerCase()}`, 'perfiles'); llenarVerComo(); });
     });
   };
 
@@ -849,7 +836,7 @@
     v.innerHTML = `<div class="herramientas"><span class="campo-buscar">${ico('buscar')}<input type="search" id="aq" placeholder="Buscar en la actividad" value="${esc(fAct.q)}" aria-label="Buscar en la actividad"></span>
       <select id="aQuien" aria-label="Persona"><option value="">Todas las personas</option>${personas.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select>
       <select id="aTabla" aria-label="Módulo"><option value="">Todos los módulos</option>${tablas.map((t) => `<option value="${esc(t)}">${esc(NOMBRE_T[t] || t)}</option>`).join('')}</select></div>
-      <p class="resultado">${modo === 'real' ? 'Lo escribe automáticamente la base de datos; nadie puede editarlo ni borrarlo. Se muestran los 300 registros más recientes.' : 'En la demostración se guarda en este navegador.'}</p>
+      <p class="resultado">Lo escribe automáticamente la base de datos; nadie puede editarlo ni borrarlo. Se muestran los 300 registros más recientes.</p>
       <div id="aCuerpo"></div>`;
     $('#aQuien').value = fAct.quien; $('#aTabla').value = fAct.tabla;
     const pintar = () => {
@@ -866,102 +853,27 @@
     pintar();
   };
 
-  /* ===== Datos de demostración (todos ficticios) ===== */
-  function completarDemo() {
-    db.citas = db.citas || []; db.finanzas = db.finanzas || []; db.auditoria = db.auditoria || [];
-    // Compatibilidad con datos guardados por versiones anteriores del panel
-    db.clientes.forEach((c) => {
-      if (c.contacto !== undefined) { const correo = /@/.test(c.contacto); c.telefono = c.telefono || (correo ? '' : c.contacto); c.correo = c.correo || (correo ? c.contacto : ''); delete c.contacto; }
-      if (c.documento === 'Por registrar') c.documento = '';
-    });
-    db.casos.forEach((c) => c.actividades.forEach((a) => (a.hecha = !!a.hecha)));
-    db.citas.forEach((c) => { if (c.caso === undefined) c.caso = null; });
-    if (db.v2) return;
-    const H = (d, h = 0) => new Date(Date.now() - (d * 24 + h) * 36e5).toISOString();
-    const cita = (n, o) => Object.assign({ id: `CIT-2026-${String(n).padStart(5, '0')}`, nombre: 'Persona', apellido: `de ejemplo ${n}`, correo: `ejemplo${n}@correo.test`, telefono: `300 000 00${String(n).padStart(2, '0')}`,
-      tipo: 'cita', areas: [], servicios: [], modalidad: 'videollamada', fecha_preferida: null, franja: '', mensaje: 'Dato ficticio de demostración.', estado: 'pendiente', creada: H(0), notas: '', asignado: null, caso: null }, o);
-    [
-      cita(3, { areas: ['familia'], servicios: ['Familia · Cuotas alimentarias'], creada: H(0, 3), fecha_preferida: dia(2), franja: 'manana' }),
-      cita(4, { areas: ['laboral'], servicios: ['Laboral · Liquidación y prestaciones'], creada: H(1, 5), asignado: 'u3', estado: 'confirmada', fecha_confirmada: dia(1) + 'T14:30:00', modalidad: 'presencial' }),
-      cita(5, { tipo: 'cotizacion', areas: ['tributario'], servicios: ['Contable · Declaración de renta'], modalidad: null, creada: H(3), asignado: 'u4' }),
-      cita(6, { areas: ['penal'], servicios: ['Penal · Defensa en proceso penal'], creada: H(4), estado: 'reprogramar', asignado: 'u2', modalidad: 'llamada' }),
-      cita(7, { areas: ['civil'], servicios: ['Civil · Contratos e incumplimientos'], creada: H(9), estado: 'atendida', asignado: 'u2' }),
-      cita(8, { areas: ['seguridad-social'], servicios: ['Seguridad social · Pensión'], creada: H(16), estado: 'atendida', asignado: 'u3' }),
-      cita(9, { areas: ['familia'], servicios: ['Familia · Divorcio'], creada: H(22), estado: 'cancelada' }),
-      cita(10, { areas: ['laboral'], creada: H(33), estado: 'atendida', asignado: 'u3' }),
-    ].forEach((c) => { if (!db.citas.some((x) => x.id === c.id)) db.citas.push(c); });
-    db.citas.sort((a, b) => b.creada.localeCompare(a.creada));
-    if (!db.clientes.some((c) => c.id === 'CLI-0003')) db.clientes.push(
-      { id: 'CLI-0003', nombre: 'Cliente Ejemplo 3', tipo: 'natural', documento: 'CC de ejemplo', telefono: '300 000 0020', correo: 'cliente3@ejemplo.test', ciudad: 'Ciudad de ejemplo', desde: H(70), observaciones: 'Cliente ficticio para la demostración.' },
-      { id: 'CLI-0004', nombre: 'Comercializadora Ejemplo S.A.S.', tipo: 'empresa', documento: 'NIT de ejemplo', telefono: '', correo: 'gerencia@ejemplo.test', ciudad: 'Ciudad de ejemplo', desde: H(90), observaciones: 'Cliente ficticio para la demostración.' });
-    if (!db.casos.some((c) => c.id === 'CAS-2026-0005')) db.casos.push(
-      { id: 'CAS-2026-0005', cliente: 'CLI-0003', responsable: 'u3', area: 'seguridad-social', titulo: 'Reclamación de pensión (ejemplo)', estado: 'en_espera', abierto: H(62),
-        actividades: [{ fecha: dia(-2), texto: 'Radicar derecho de petición (ejemplo)', hecha: false }, { fecha: dia(9), texto: 'Revisar respuesta del fondo (ejemplo)', hecha: false }],
-        movimientos: [{ fecha: H(62), texto: 'Caso abierto' }, { fecha: H(30), texto: 'Estado: Activo → En espera' }] },
-      { id: 'CAS-2026-0003', cliente: 'CLI-0004', responsable: 'u4', area: 'tributario', titulo: 'Respuesta a requerimiento tributario (ejemplo)', estado: 'cerrado', abierto: H(85), cerrado: H(12),
-        actividades: [{ fecha: dia(-20), texto: 'Radicar respuesta (ejemplo)', hecha: true }], movimientos: [{ fecha: H(85), texto: 'Caso abierto' }, { fecha: H(12), texto: 'Estado: Activo → Cerrado' }] },
-      { id: 'CAS-2026-0013', cliente: 'CLI-0003', responsable: null, area: 'civil', titulo: 'Revisión de contrato de arrendamiento (ejemplo)', estado: 'activo', abierto: H(2),
-        actividades: [], movimientos: [{ fecha: H(2), texto: 'Caso abierto' }] });
-    const F = (tipo, caso, concepto, valor, d, o) => Object.assign({ id: `f${tipo[0]}${d}-${valor}`, tipo, caso, concepto, valor, fecha: dia(-d), vence: null, medio: null, referencia: '', creado: H(d) }, o);
-    db.finanzas = [
-      F('honorario', 'CAS-2026-0008', 'Honorarios del proceso (ejemplo)', 3500000, 38, { vence: dia(-8) }),
-      F('pago', 'CAS-2026-0008', 'Primer pago (ejemplo)', 1500000, 36, { medio: 'transferencia' }),
-      F('pago', 'CAS-2026-0008', 'Segundo pago (ejemplo)', 800000, 10, { medio: 'efectivo' }),
-      F('gasto', 'CAS-2026-0008', 'Copias y certificaciones (ejemplo)', 85000, 30, { medio: 'efectivo' }),
-      F('honorario', 'CAS-2026-0012', 'Honorarios de la revisión (ejemplo)', 2400000, 5, { vence: dia(25) }),
-      F('pago', 'CAS-2026-0012', 'Anticipo (ejemplo)', 1200000, 4, { medio: 'transferencia' }),
-      F('honorario', 'CAS-2026-0005', 'Honorarios de la reclamación (ejemplo)', 1800000, 60, { vence: dia(-30) }),
-      F('pago', 'CAS-2026-0005', 'Pago parcial (ejemplo)', 900000, 55, { medio: 'consignacion' }),
-      F('honorario', 'CAS-2026-0003', 'Honorarios (ejemplo)', 2000000, 85),
-      F('pago', 'CAS-2026-0003', 'Pago total (ejemplo)', 2000000, 20, { medio: 'transferencia' }),
-      F('gasto', null, 'Papelería de la oficina (ejemplo)', 140000, 14, { medio: 'tarjeta' }),
-    ];
-    db.auditoria.forEach((a) => { if (a.quienId === undefined) a.quienId = (db.equipo.find((u) => u.nombre === a.quien) || {}).id || null; });
-    db.auditoria.push(
-      { fecha: H(0, 3), quien: 'Sitio web', quienId: null, tabla: 'citas', accion: 'Llegó una solicitud del sitio · CIT-2026-00003' },
-      { fecha: H(1, 2), quien: 'Asistente D (demo)', quienId: 'u5', tabla: 'citas', accion: 'Asignó la solicitud CIT-2026-00004 a Abogada B (demo)' },
-      { fecha: H(4), quien: 'Administrador (demo)', quienId: 'u1', tabla: 'finanzas', accion: 'Registró pago recibido de $ 1.200.000 en el caso CAS-2026-0012' },
-      { fecha: H(10), quien: 'Administrador (demo)', quienId: 'u1', tabla: 'finanzas', accion: 'Registró pago recibido de $ 800.000 en el caso CAS-2026-0008' });
-    db.auditoria.sort((a, b) => b.fecha.localeCompare(a.fecha));
-    db.v2 = true;
-  }
-
   /* ===== Arranque ===== */
-  function llenarVerComo() { $('#rol').innerHTML = db.equipo.map((u) => `<option value="${esc(u.id)}" ${u.id === yo.id ? 'selected' : ''}>${esc(u.nombre)} · ${ROLES[u.rol]}</option>`).join(''); }
   function pintarYo() { $('#yoNombre').textContent = yo.nombre; $('#yoRol').textContent = ROLES[yo.rol]; $('#yoIni').textContent = iniciales(yo.nombre); }
   function mostrarApp() {
-    const demo = modo === 'demo';
     $('#acceso').hidden = true; $('#app').hidden = false;
-    $('#verComo').hidden = !demo; $('#reiniciar').hidden = !demo;
-    if (demo) llenarVerComo();
     pintarYo();
-    const ins = $('#insignia');
-    ins.textContent = demo ? 'Demostración · datos ficticios' : 'Conectado';
-    ins.className = 'insignia ' + (demo ? 'demo' : 'real');
-    ins.title = demo ? 'Datos ficticios guardados solo en este navegador' : 'Datos reales de Supabase; los permisos los aplica la base de datos';
     let mod = location.hash.slice(1);
     if (!VISTAS[mod]) { try { mod = sessionStorage.getItem('litigar-mod') || inicio(); } catch (e) { mod = inicio(); } }
     ir(mod);
-  }
-  function entrarDemo() {
-    modo = 'demo'; db = L.store.leer(); if (!db) db = L.semilla();
-    completarDemo(); guardar();
-    yo = (yo && db.equipo.find((u) => u.id === yo.id)) || db.equipo[0];
-    try { sessionStorage.setItem('litigar-demo', '1'); } catch (e) {}
-    mostrarApp();
   }
   // Exige un perfil con rol y activo: una cuenta de Auth sin rol no entra al panel.
   async function abrirSesion() {
     const [p] = await api(`perfiles?id=eq.${ses.user.id}&select=id,nombre,correo,rol,activo`);
     if (!p || !p.rol || !p.activo) throw new Error('Su cuenta existe, pero un administrador todavía no le ha asignado un rol en el panel.');
     yo = { id: p.id, nombre: p.nombre || p.correo, correo: p.correo, rol: p.rol, areas: [] };
-    modo = 'real'; await cargar(); mostrarApp();
+    await cargar(); mostrarApp();
   }
   const olvidarSesion = () => { ses = null; try { sessionStorage.removeItem(SES); } catch (e) {} };
 
   const fa = $('#formAcceso'), msj = $('#accesoMsj');
   if (!CONFIGURADO) {
-    msj.textContent = 'El inicio de sesión real no está configurado (falta config.js). Solo está disponible el modo demostración.';
+    msj.textContent = 'El inicio de sesión no está configurado (falta config.js).';
   } else {
     $$('input, button', fa).forEach((el) => (el.disabled = false));
     fa.addEventListener('submit', async (e) => {
@@ -970,27 +882,17 @@
         await auth('password', { email: $('#correo').value.trim(), password: $('#clave').value });
         await abrirSesion(); fa.reset(); msj.textContent = '';
       } catch (err) {
-        olvidarSesion(); modo = null;
+        olvidarSesion();
         msj.textContent = /invalid login|invalid_grant/i.test(err.message) ? 'Correo o contraseña incorrectos.' : err.message;
       }
       b.disabled = false;
     });
   }
-  $('#entrarDemo').addEventListener('click', entrarDemo);
   $('#salir').addEventListener('click', () => {
-    if (modo === 'real' && ses) pedir('/auth/v1/logout', { method: 'POST' }, ses.access_token).catch(() => {});
-    olvidarSesion(); modo = null; db = null; yo = null; cerrar();
-    try { sessionStorage.removeItem('litigar-demo'); } catch (e) {}
+    if (ses) pedir('/auth/v1/logout', { method: 'POST' }, ses.access_token).catch(() => {});
+    enFicha = false; olvidarSesion(); db = null; yo = null;
     history.replaceState(null, '', location.pathname);
     $('#app').hidden = true; $('#acceso').hidden = false;
-  });
-  $('#rol').addEventListener('change', (e) => {
-    yo = db.equipo.find((u) => u.id === e.target.value) || db.equipo[0];
-    pintarYo(); cerrar(); toast(`Viendo el panel como ${yo.nombre}`); ir(actual);
-  });
-  $('#reiniciar').addEventListener('click', () => {
-    if (!confirm('¿Restablecer los datos de demostración? Se borran los cambios hechos en este navegador.')) return;
-    db = L.semilla(); completarDemo(); guardar(); yo = db.equipo[0]; llenarVerComo(); pintarYo(); cerrar(); ir(inicio()); toast('Datos de demostración restablecidos');
   });
   $('#menuMovil').addEventListener('click', () => $('#lateral').classList.toggle('abierto'));
 
@@ -1043,6 +945,5 @@
   addEventListener('hashchange', () => { const m = location.hash.slice(1); if (yo && VISTAS[m] && m !== actual) ir(m); });
 
   let guardada = null; try { guardada = JSON.parse(sessionStorage.getItem(SES)); } catch (e) {}
-  if (h.get('access_token')) { /* lo maneja el bloque anterior */ } else if (CONFIGURADO && guardada) { ses = guardada; abrirSesion().catch((err) => { olvidarSesion(); modo = null; msj.textContent = err.message; }); }
-  else { try { if (sessionStorage.getItem('litigar-demo')) entrarDemo(); } catch (e) {} }
+  if (h.get('access_token')) { /* lo maneja el bloque anterior */ } else if (CONFIGURADO && guardada) { ses = guardada; abrirSesion().catch((err) => { olvidarSesion(); msj.textContent = err.message; }); }
 })();
