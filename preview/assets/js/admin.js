@@ -102,15 +102,11 @@
     return d;
   }
   const ico = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
-  const kpi = (t, v, sub, tono) => `<div class="kpi${tono ? ' t-' + tono : ''}"><span class="kpi-t">${t}</span><span class="kpi-v">${v}</span>${sub ? `<span class="kpi-s">${sub}</span>` : ''}</div>`;
   const chipCita = (e) => `<span class="chip cita-${e}">${ESTADOS_CITA[e] || esc(e)}</span>`;
   const chipCaso = (e) => `<span class="chip caso-${e}">${ESTADOS_CASO[e] || esc(e)}</span>`;
   const vacio = (t) => `<p class="vacio">${t}</p>`;
   const opciones = (obj, sel) => Object.entries(obj).map(([k, t]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const opcPersonas = (lista, sel, nada = 'Sin asignar') => `<option value="">${nada}</option>` + lista.map((u) => `<option value="${esc(u.id)}" ${u.id === sel ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('');
-  // Barras horizontales: [[etiqueta, valor, texto opcional]]
-  const hbarras = (filas) => { const max = Math.max(1, ...filas.map((f) => f[1])); return filas.length ? `<div class="hbarras">${filas.map(([t, n, txt]) =>
-    `<div class="hb"><span class="hb-t">${esc(t)}</span><span class="hb-b"><i style="width:${(n / max) * 100}%"></i></span><span class="hb-n">${txt ?? n}</span></div>`).join('')}</div>` : vacio('Sin datos en el periodo.'); };
   const wa = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length === 10 && d[0] === '3') d = '57' + d; return d.length >= 10 ? 'https://wa.me/' + d : null; };
   const telHref = (t) => 'tel:' + esc(String(t || '').replace(/[^+\d]/g, ''));
   const contacto = (tel, correo) => `<span class="contacto">${wa(tel) ? `<a class="ic" href="${wa(tel)}" target="_blank" rel="noopener" title="WhatsApp" aria-label="Escribir por WhatsApp">${ico('wa')}</a>` : ''}${tel ? `<a class="ic" href="${telHref(tel)}" title="Llamar" aria-label="Llamar">${ico('tel')}</a>` : ''}${correo ? `<a class="ic" href="mailto:${esc(correo)}" title="Correo" aria-label="Enviar correo">${ico('correo')}</a>` : ''}</span>`;
@@ -215,7 +211,7 @@
     ['solicitudes', 'Solicitudes', 'dia', 'Lo que llega desde el sitio: tome una, confirme la cita y abra el caso'],
     ['casos', 'Casos', 'dia', 'Expedientes en curso, sus actividades y su responsable'],
     ['clientes', 'Clientes', 'dia', 'Personas y empresas que representa la firma'],
-    ['resumen', 'Resumen', 'adm', 'Cómo va la firma en el periodo'],
+    ['resumen', 'Resumen', 'adm', 'Lo que necesita atención hoy y esta semana'],
     ['finanzas', 'Finanzas', 'adm', 'Honorarios, pagos recibidos, gastos y lo que falta por cobrar'],
     ['supervisar', 'Supervisar', 'adm', 'Qué tiene cada integrante y qué falta por asignar'],
     ['equipo', 'Equipo', 'adm', 'Personas con acceso al panel'], ['actividad', 'Actividad', 'adm', 'Todo lo que se hace en el panel, por día'],
@@ -297,17 +293,6 @@
   const enPeriodo = (iso) => iso && fecha(iso) >= Date.now() - periodo * 864e5;
   const alCambiarPeriodo = (v) => { v.onchange = (e) => { if (e.target.matches('[data-periodo]')) { periodo = +e.target.value; pintarVista(); } }; };
 
-  // Columnas por día (o por semana / mes si el periodo es largo)
-  function columnas(fechas) {
-    const paso = periodo <= 31 ? 1 : periodo <= 120 ? 7 : 30, n = Math.ceil(periodo / paso);
-    const cols = Array.from({ length: n }, (_, i) => ({ desde: Date.now() - (n - i) * paso * 864e5, n: 0 }));
-    fechas.forEach((f) => { const i = Math.floor((fecha(f) - (Date.now() - n * paso * 864e5)) / (paso * 864e5)); if (i >= 0 && i < n) cols[i].n++; });
-    const max = Math.max(1, ...cols.map((c) => c.n));
-    const et = (c) => new Date(c.desde + paso * 864e5 - 1).toLocaleDateString('es-CO', paso === 30 ? { month: 'short' } : { day: 'numeric', month: 'short' });
-    const cada = Math.ceil(n / 7);
-    return `<div class="columnas" style="--n:${n}">${cols.map((c, i) => `<div class="col" title="${et(c)}: ${c.n}"><i style="height:${(c.n / max) * 100}%"></i>${(n - 1 - i) % cada === 0 ? `<span>${et(c)}</span>` : ''}</div>`).join('')}</div>`;
-  }
-
   // Cartera: lo pactado, lo pagado y el saldo de cada caso
   function cartera() {
     return db.casos.map((c) => {
@@ -320,57 +305,28 @@
   }
 
   VISTAS.resumen = (v) => {
-    const citas = misCitas(), casos = misCasos(), admin = yo.rol === 'admin', equipoVe = yo.rol !== 'abogado';
-    const recibidas = citas.filter((c) => enPeriodo(c.creada));
-    const porConfirmar = citas.filter((c) => ABIERTAS.includes(c.estado));
-    const sinAsignar = citas.filter((c) => !c.asignado && ABIERTAS.includes(c.estado));
-    const activos = casos.filter((c) => c.estado !== 'cerrado');
+    const citas = misCitas(), casos = misCasos(), admin = yo.rol === 'admin';
+    const cola = porTomar(), activos = casos.filter((c) => c.estado !== 'cerrado');
     const pend = pendientes(casos), vencidas = pend.filter((a) => a.fecha < dia());
-    const fin = admin ? db.finanzas.filter((f) => enPeriodo(f.fecha)) : [];
-    const recaudo = fin.filter((f) => f.tipo === 'pago').reduce((s, f) => s + f.valor, 0);
-    const cart = admin ? cartera() : [], porCobrar = cart.reduce((s, x) => s + Math.max(0, x.saldo), 0);
-    const atendidas = recibidas.filter((c) => ['confirmada', 'atendida'].includes(c.estado)).length;
-
+    const cart = admin && !db.sinFinanzas ? cartera() : [], porCobrar = cart.reduce((s, x) => s + Math.max(0, x.saldo), 0);
     // Lo urgente: solicitudes sin respuesta hace más de 48 h, actividades vencidas y cartera vencida.
     const urg = [
-      ...porConfirmar.filter((c) => Date.now() - fecha(c.creada) > 1728e5).map((c) => [c.creada, `<strong>${esc(nombreCita(c))}</strong> espera respuesta ${hace(c.creada)}`, `Solicitud ${esc(c.id)} · ${esc(quien(c.asignado))}`, `cita:${esc(c.id)}`]),
+      ...citas.filter((c) => ABIERTAS.includes(c.estado) && Date.now() - fecha(c.creada) > 1728e5).map((c) => [c.creada, `<strong>${esc(nombreCita(c))}</strong> espera respuesta ${hace(c.creada)}`, `Solicitud · ${esc(quien(c.asignado))}`, `cita:${esc(c.id)}`]),
       ...vencidas.map((a) => [a.fecha, `<strong>${esc(a.texto)}</strong> venció el ${fd(a.fecha)}`, `Caso ${esc(a.caso.id)} · ${esc(quien(a.caso.responsable))}`, `caso:${esc(a.caso.id)}`]),
       ...cart.filter((x) => x.vencido).map((x) => [x.vence, `<strong>${cop(x.saldo)}</strong> por cobrar, vencido el ${fd(x.vence)}`, `Caso ${esc(x.caso.id)} · ${esc(clienteDe(x.caso).nombre || '')}`, `caso:${esc(x.caso.id)}`]),
     ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-
-    const porArea = {}; recibidas.forEach((c) => (c.areas && c.areas.length ? c.areas : ['']).forEach((a) => (porArea[a] = (porArea[a] || 0) + 1)));
-    const filasArea = Object.entries(porArea).sort((a, b) => b[1] - a[1]).map(([a, n]) => [a ? areaCorta(a) : 'Sin área indicada', n]);
     const proximos = [
-      ...pend.filter((a) => a.fecha >= dia() && a.fecha <= dia(7)).map((a) => [a.fecha, esc(a.texto), a.caso.id, `caso:${esc(a.caso.id)}`]),
+      ...pend.filter((a) => a.fecha >= dia() && a.fecha <= dia(7)).map((a) => [a.fecha, esc(a.texto), a.caso.titulo, `caso:${esc(a.caso.id)}`]),
       ...citas.filter((c) => c.estado === 'confirmada' && c.fecha_confirmada && c.fecha_confirmada.slice(0, 10) >= dia() && c.fecha_confirmada.slice(0, 10) <= dia(7))
-        .map((c) => [c.fecha_confirmada, `Cita con ${esc(nombreCita(c))} · ${hora(c.fecha_confirmada)}`, c.id, `cita:${esc(c.id)}`]),
-    ].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 7);
-
-    v.innerHTML = `<div class="barra-vista">${selPeriodo()}<span class="nota-vista">${yo.rol === 'abogado' ? 'Solo sus solicitudes y casos asignados.' : `Actualizado a las ${new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`}</span></div>
-      <div class="kpis">
-        ${kpi('Solicitudes recibidas', recibidas.length, `${atendidas} confirmadas o atendidas`)}
-        ${kpi('Por confirmar', porConfirmar.length, equipoVe ? `${sinAsignar.length} sin asignar` : 'asignadas a usted', porConfirmar.length ? 'aviso' : '')}
-        ${puede('casos') ? kpi('Casos activos', activos.length, `${casos.filter((c) => enPeriodo(c.abierto)).length} abiertos en el periodo`) : ''}
-        ${puede('casos') ? kpi('Actividades vencidas', vencidas.length, `${pend.filter((a) => a.fecha >= dia() && a.fecha <= dia(7)).length} en los próximos 7 días`, vencidas.length ? 'alerta' : '') : ''}
-        ${admin && !db.sinFinanzas ? kpi('Recaudado', cop(recaudo), `${plural(fin.filter((f) => f.tipo === 'pago').length, 'pago')} en el periodo`) + kpi('Por cobrar', cop(porCobrar), `${plural(cart.filter((x) => x.vencido).length, 'caso')} con saldo vencido`, cart.some((x) => x.vencido) ? 'alerta' : '') : ''}
-      </div>
-      <div class="rejilla">
-        <section class="tarjeta"><header><h2>Requiere atención</h2><span class="nota-vista">${urg.length ? plural(urg.length, 'pendiente') : 'Nada pendiente'}</span></header>
-          ${urg.length ? `<ul class="lista">${urg.slice(0, 8).map(([, t, s, ab]) => `<li data-abrir="${ab}" tabindex="0"><span>${t}<small>${s}</small></span></li>`).join('')}</ul>` : vacio('Todo al día: no hay solicitudes demoradas ni actividades vencidas.')}</section>
-        <section class="tarjeta"><header><h2>Próximos 7 días</h2><button class="enlace" data-ir="casos">Ver casos</button></header>
-          ${proximos.length ? `<ul class="lista">${proximos.map(([f, t, s, ab]) => `<li data-abrir="${ab}" tabindex="0"><time>${fecha(f).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' })}</time><span>${t}<small class="cod">${esc(s)}</small></span></li>`).join('')}</ul>` : vacio('Sin citas ni actividades programadas.')}</section>
-        <section class="tarjeta"><header><h2>Solicitudes recibidas</h2><span class="nota-vista">${plural(recibidas.length, 'solicitud', 'solicitudes')}</span></header>${columnas(recibidas.map((c) => c.creada))}</section>
-        <section class="tarjeta"><header><h2>Por área</h2></header>${hbarras(filasArea)}</section>
-      </div>
-      ${equipoVe ? `<section class="tarjeta" style="margin-top:18px"><header><h2>Por integrante</h2>${puede('supervisar') ? '<button class="enlace" data-ir="supervisar">Supervisar</button>' : ''}</header>
-        <div class="tabla-envoltura plana"><table><thead><tr><th>Integrante</th><th class="num">Solicitudes</th><th class="num">Por confirmar</th>${puede('casos') ? '<th class="num">Casos activos</th><th class="num">Vencidas</th>' : ''}${admin && !db.sinFinanzas ? '<th class="num">Recaudado</th>' : ''}</tr></thead><tbody>
-        ${abogados().map((u) => { const cu = db.citas.filter((c) => c.asignado === u.id), ca = db.casos.filter((c) => c.responsable === u.id && c.estado !== 'cerrado');
-          const rec = db.finanzas.filter((f) => f.tipo === 'pago' && enPeriodo(f.fecha) && (db.casos.find((c) => c.id === f.caso) || {}).responsable === u.id).reduce((s, f) => s + f.valor, 0);
-          return `<tr class="fija"><td><span class="persona-linea"><span class="avatar mini">${iniciales(u.nombre)}</span>${esc(u.nombre)}</span></td><td class="num">${cu.filter((c) => enPeriodo(c.creada)).length}</td><td class="num">${cu.filter((c) => ABIERTAS.includes(c.estado)).length}</td>
-          ${puede('casos') ? `<td class="num">${ca.length}</td><td class="num">${pendientes(ca).filter((a) => a.fecha < dia()).length}</td>` : ''}${admin && !db.sinFinanzas ? `<td class="num">${cop(rec)}</td>` : ''}</tr>`; }).join('')}
-        </tbody></table></div></section>` : ''}`;
-    alCambiarPeriodo(v);
-    v.onclick = (e) => { const b = e.target.closest('[data-ir]'); if (b) ir(b.dataset.ir); };
+        .map((c) => [c.fecha_confirmada, `Cita con ${esc(nombreCita(c))} · ${hora(c.fecha_confirmada)}`, servCita(c) || 'Consulta', `cita:${esc(c.id)}`]),
+    ].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 8);
+    const fila = ([f, t, s, ab], conFecha) => `<li><span data-abrir="${ab}" tabindex="0"><strong>${t}</strong><small>${esc(s)}</small></span>${conFecha ? `<time>${f.slice(0, 10) === dia() ? 'Hoy' : f.slice(0, 10) === dia(1) ? 'Mañana' : fecha(f).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' })}</time>` : ''}</li>`;
+    v.innerHTML = `<div class="stats">${stat(cola.length, 'Solicitudes por tomar', 'solicitudes', cola.length ? 'aviso' : '')}${stat(activos.length, 'Casos activos', 'casos')}
+        ${stat(vencidas.length, 'Actividades vencidas', 'alerta', vencidas.length ? 'alerta' : '')}${admin && !db.sinFinanzas ? stat(cop(porCobrar), 'Por cobrar', 'dinero') : ''}</div>
+      <section class="bloque"><div class="bloque-cab"><h2>Requiere atención</h2></div>
+        ${urg.length ? `<ul class="tareas">${urg.slice(0, 8).map((x) => fila(x)).join('')}</ul>` : '<div class="vacio-caja">Todo al día: no hay solicitudes demoradas ni actividades vencidas.</div>'}</section>
+      <section class="bloque"><div class="bloque-cab"><h2>Próximos 7 días</h2></div>
+        ${proximos.length ? `<ul class="tareas">${proximos.map((x) => fila(x, true)).join('')}</ul>` : '<div class="vacio-caja">Sin citas ni actividades programadas.</div>'}</section>`;
   };
 
   // ===== Solicitudes: bandeja para tomar y búsqueda en todas (mismo flujo que el panel de RG) =====
@@ -552,7 +508,7 @@
   }
 
   // ===== Casos: lo que hay que hacer esta semana arriba, la lista debajo =====
-  const fCaso = { q: '', quien: '', area: '', vista: 'lista' };
+  const fCaso = { q: '', quien: '' };
   function marcarHecha(caso, a, despues) {
     hacer('Actividad cumplida', () => { a.hecha = true; caso.movimientos.push({ fecha: new Date().toISOString(), texto: `Actividad cumplida: ${a.texto}` }); auditar(`Cumplió una actividad del caso ${caso.id}`, 'casos'); },
       async () => { await editar('actividades_caso', a.uuid, { hecha: true }); await crear('movimientos_caso', { caso_id: caso.uuid, texto: `Actividad cumplida: ${a.texto}` }); }, despues);
@@ -573,8 +529,7 @@
       <section class="bloque"><div class="bloque-cab"><h2>${admin ? 'Todos los casos' : 'Mis casos'}</h2>${puede('crear') ? `<button class="btn btn-primario" id="kNuevo">${ico('mas')}Nuevo caso</button>` : ''}</div>
       <div class="herramientas">
         <span class="campo-buscar">${ico('buscar')}<input type="search" id="kq" placeholder="Título, código o cliente" value="${esc(fCaso.q)}" aria-label="Buscar caso"></span>
-        ${admin ? `<select id="kQuien" aria-label="Responsable"><option value="">Todos los responsables</option><option value="-">Sin responsable</option>${abogados().map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('')}</select>` : ''}
-        <div class="segmento" role="group" aria-label="Vista"><button type="button" data-vista="lista" aria-pressed="${fCaso.vista === 'lista'}">Lista</button><button type="button" data-vista="tablero" aria-pressed="${fCaso.vista === 'tablero'}">Tablero</button></div></div>
+        ${admin ? `<select id="kQuien" aria-label="Responsable"><option value="">Todos los responsables</option><option value="-">Sin responsable</option>${abogados().map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('')}</select>` : ''}</div>
       <div id="kCuerpo"></div></section>`;
     if (admin) $('#kQuien').value = fCaso.quien;
     const pintar = () => {
@@ -582,12 +537,7 @@
       const cs = casos.filter((c) => (!fCaso.quien || (fCaso.quien === '-' ? !c.responsable : c.responsable === fCaso.quien))
         && (!q || [c.titulo, c.id, clienteDe(c).nombre].some((x) => String(x || '').toLowerCase().includes(q))));
       const prox = (c) => c.actividades.filter((a) => !a.hecha).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
-      const tarjeta = (c) => { const p = prox(c); return `<article class="caso" data-abrir="caso:${esc(c.id)}" tabindex="0"><span class="cod">${esc(c.id)}</span><strong>${esc(c.titulo)}</strong>
-        <span class="sub-linea">${esc(clienteDe(c).nombre || '')} · ${esc(areaCorta(c.area))}</span>
-        ${p && c.estado !== 'cerrado' ? `<span class="prox${p.fecha < dia() ? ' vencida' : ''}">${p.fecha < dia() ? 'Vencida' : 'Próxima'}: ${fd(p.fecha)}</span>` : ''}
-        <div class="meta"><span class="persona-linea"><span class="avatar mini">${c.responsable ? iniciales(quien(c.responsable)) : '–'}</span>${c.responsable ? esc(quien(c.responsable)) : '<span class="tenue">Sin responsable</span>'}</span></div></article>`; };
-      $('#kCuerpo').innerHTML = !cs.length ? '<div class="vacio-caja">Sin casos con estos filtros.</div>' : fCaso.vista === 'tablero'
-        ? `<div class="tablero">${Object.entries(ESTADOS_CASO).map(([k, t]) => { const l = cs.filter((c) => c.estado === k); return `<div class="columna"><h3>${t}<span>${l.length}</span></h3>${l.map(tarjeta).join('') || '<p class="vacio">Sin casos</p>'}</div>`; }).join('')}</div>`
+      $('#kCuerpo').innerHTML = !cs.length ? '<div class="vacio-caja">Sin casos con estos filtros.</div>'
         : `<div class="tabla-envoltura"><table><thead><tr><th>Caso</th><th class="ocultar-movil">Cliente</th>${admin ? '<th>Responsable</th>' : ''}<th>Estado</th><th class="ocultar-movil">Próxima actividad</th></tr></thead><tbody>
           ${cs.map((c) => { const p = prox(c); return `<tr data-abrir="caso:${esc(c.id)}" tabindex="0"><td><span class="nombre">${esc(c.titulo)}</span><span class="sub-linea"><span class="cod">${esc(c.id)}</span> · ${esc(areaCorta(c.area))}</span></td><td class="ocultar-movil">${esc(clienteDe(c).nombre || '')}</td>
           ${admin ? `<td>${c.responsable ? esc(quien(c.responsable)) : '<span class="tenue">Sin responsable</span>'}</td>` : ''}<td>${chipCaso(c.estado)}</td>
@@ -596,7 +546,6 @@
     $('#kq').addEventListener('input', (e) => { fCaso.q = e.target.value; pintar(); });
     const kq = $('#kQuien'); if (kq) kq.addEventListener('change', (e) => { fCaso.quien = e.target.value; pintar(); });
     v.onclick = (e) => {
-      const b = e.target.closest('[data-vista]'); if (b) { fCaso.vista = b.dataset.vista; $$('[data-vista]', v).forEach((x) => x.setAttribute('aria-pressed', x === b)); pintar(); }
       if (e.target.closest('#kNuevo')) nuevoCaso();
     };
     v.onchange = (e) => { const ch = e.target.closest('[data-hecha]'); if (!ch) return; const [caso, a] = buscarAct(ch.dataset.hecha); if (!a) return; ch.disabled = true; marcarHecha(caso, a); };
@@ -751,41 +700,26 @@
     });
   }
 
-  // Supervisar: carga de cada integrante y lo que falta asignar
+  // Supervisar: qué falta asignar y qué tiene cada persona
   VISTAS.supervisar = (v) => {
-    const sinCita = db.citas.filter((c) => !c.asignado && ABIERTAS.includes(c.estado));
-    const sinCaso = db.casos.filter((c) => !c.responsable && c.estado !== 'cerrado');
-    const vencidasTot = pendientes(db.casos).filter((a) => a.fecha < dia()).length;
-    const datos = db.equipo.map((u) => {
-      const cit = db.citas.filter((c) => c.asignado === u.id), cas = db.casos.filter((c) => c.responsable === u.id), act = cas.filter((c) => c.estado !== 'cerrado'), p = pendientes(act);
-      const ult = [...cas.flatMap((c) => c.movimientos.map((m) => m.fecha)), ...db.auditoria.filter((a) => a.quienId === u.id).map((a) => a.fecha)].sort().pop();
-      return { u, porConf: cit.filter((c) => ABIERTAS.includes(c.estado)).length, act, venc: p.filter((a) => a.fecha < dia()).length, semana: p.filter((a) => a.fecha >= dia() && a.fecha <= dia(7)).length,
-        cerr: cas.filter((c) => c.cerrado && enPeriodo(c.cerrado)).length, ult };
-    });
-    const maxCarga = Math.max(1, ...datos.map((d) => d.act.length + d.porConf));
-    v.innerHTML = `<div class="kpis">${kpi('Integrantes activos', db.equipo.length)}${kpi('Solicitudes sin asignar', sinCita.length, 'por confirmar o reprogramar', sinCita.length ? 'aviso' : '')}
-      ${kpi('Casos sin responsable', sinCaso.length, 'activos', sinCaso.length ? 'aviso' : '')}${kpi('Actividades vencidas', vencidasTot, 'en todo el equipo', vencidasTot ? 'alerta' : '')}</div>
-      ${sinCita.length || sinCaso.length ? `<section class="tarjeta"><header><h2>Pendiente de asignar</h2><span class="nota-vista">Elija a quién le corresponde</span></header><div class="tabla-envoltura plana"><table><tbody>
-        ${sinCita.map((c) => `<tr class="fija"><td class="estrecha"><span class="chip">Solicitud</span></td><td><button class="enlace" data-abrir="cita:${esc(c.id)}">${esc(nombreCita(c))}</button><span class="sub-linea">${esc(servCita(c)) || TIPO_CITA[c.tipo || 'cita']} · ${hace(c.creada)}</span></td>
-          <td class="derecha"><select data-asig-cita="${esc(c.id)}" aria-label="Asignar solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></td></tr>`).join('')}
-        ${sinCaso.map((c) => `<tr class="fija"><td class="estrecha"><span class="chip">Caso</span></td><td><button class="enlace" data-abrir="caso:${esc(c.id)}">${esc(c.titulo)}</button><span class="sub-linea">${esc(c.id)} · ${esc(areaCorta(c.area))}</span></td>
-          <td class="derecha"><select data-asig-caso="${esc(c.id)}" aria-label="Asignar responsable del caso ${esc(c.id)}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></td></tr>`).join('')}
-        </tbody></table></div></section>` : ''}
-      <div class="barra-vista" style="margin-top:22px">${selPeriodo()}<span class="nota-vista">El periodo aplica a "Cerrados".</span></div>
-      <div class="supervisar">${datos.map((d) => `<article class="sup">
-        <header><span class="avatar">${iniciales(d.u.nombre)}</span><div><h3>${esc(d.u.nombre)}</h3><span>${ROLES[d.u.rol]}${d.u.areas.length ? ' · ' + d.u.areas.map(areaCorta).map(esc).join(', ') : ''}</span></div></header>
-        <div class="sup-carga" title="Carga: casos activos y solicitudes por confirmar"><i style="width:${((d.act.length + d.porConf) / maxCarga) * 100}%"></i></div>
-        <dl><div><dt>Por confirmar</dt><dd>${d.porConf}</dd></div><div><dt>Casos activos</dt><dd>${d.act.length}</dd></div><div class="${d.venc ? 'rojo' : ''}"><dt>Vencidas</dt><dd>${d.venc}</dd></div><div><dt>Esta semana</dt><dd>${d.semana}</dd></div><div><dt>Cerrados</dt><dd>${d.cerr}</dd></div></dl>
-        ${d.act.length ? `<div class="sup-casos">${d.act.slice(0, 6).map((c) => `<button class="mini-caso caso-${c.estado}" data-abrir="caso:${esc(c.id)}" title="${esc(c.titulo)}">${esc(c.id.replace(/^CAS-\d{4}-/, ''))}</button>`).join('')}${d.act.length > 6 ? `<span class="tenue">+${d.act.length - 6}</span>` : ''}</div>` : ''}
-        <footer>${d.ult ? `Último movimiento ${hace(d.ult)}` : 'Sin movimientos registrados'}</footer></article>`).join('')}</div>`;
-    alCambiarPeriodo(v);
-    const periodoCambia = v.onchange;
+    const sinCita = porTomar(), sinCaso = db.casos.filter((c) => !c.responsable && c.estado !== 'cerrado');
+    v.innerHTML = `<section class="bloque"><div class="bloque-cab"><h2>Por asignar</h2><span class="nota-vista">Elija quién lo atiende</span></div>
+      ${sinCita.length || sinCaso.length ? `<ul class="tareas">
+        ${sinCita.map((c) => `<li><span data-abrir="cita:${esc(c.id)}" tabindex="0"><strong>${esc(nombreCita(c))}</strong><small>Solicitud · ${esc(servCita(c)) || 'Consulta general'} · ${hace(c.creada)}</small></span>
+          <select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}
+        ${sinCaso.map((c) => `<li><span data-abrir="caso:${esc(c.id)}" tabindex="0"><strong>${esc(c.titulo)}</strong><small>Caso sin responsable · ${esc(clienteDe(c).nombre || '')}</small></span>
+          <select data-asig-caso="${esc(c.id)}" aria-label="Asignar el caso ${esc(c.id)}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}</ul>`
+        : '<div class="vacio-caja">Todo está asignado.</div>'}</section>
+      <section class="bloque"><div class="bloque-cab"><h2>Qué tiene cada persona</h2></div>
+        <div class="tabla-envoltura"><table><thead><tr><th>Persona</th><th class="num">Solicitudes en curso</th><th class="num">Casos activos</th><th class="num">Actividades vencidas</th></tr></thead><tbody>
+        ${abogados().map((u) => { const act = db.casos.filter((c) => c.responsable === u.id && c.estado !== 'cerrado'), venc = pendientes(act).filter((a) => a.fecha < dia()).length;
+          return `<tr class="fija"><td><span class="persona-linea"><span class="avatar mini">${iniciales(u.nombre)}</span>${esc(u.nombre)}</span></td>
+          <td class="num">${db.citas.filter((c) => c.asignado === u.id && EN_CURSO.includes(c.estado)).length}</td><td class="num">${act.length}</td><td class="num${venc ? ' rojo' : ''}">${venc}</td></tr>`; }).join('')}
+        </tbody></table></div></section>`;
     v.onchange = (e) => {
-      const sc = e.target.closest('[data-asig-cita]'), sk = e.target.closest('[data-asig-caso]');
-      if (!sc && !sk) return periodoCambia(e);
-      const u = e.target.value; if (!u) return; e.target.disabled = true;
-      if (sc) { const c = db.citas.find((x) => x.id === sc.dataset.asigCita);
-        hacer(`Solicitud asignada a ${quien(u)}`, () => { c.asignado = u; auditar(`Asignó la solicitud ${c.id} a ${quien(u)}`, 'citas'); }, () => editar('citas', c.uuid, { asignado_a: u })); }
+      const sc = e.target.closest('[data-asig-cita]'), sk = e.target.closest('[data-asig-caso]'), u = e.target.value;
+      if ((!sc && !sk) || !u) return; e.target.disabled = true;
+      if (sc) asignarCita(db.citas.find((x) => x.id === sc.dataset.asigCita), u);
       else { const c = db.casos.find((x) => x.id === sk.dataset.asigCaso);
         hacer(`Caso asignado a ${quien(u)}`, () => { c.responsable = u; c.movimientos.push({ fecha: new Date().toISOString(), texto: `Responsable: ${quien(u)}` }); auditar(`Asignó el caso ${c.id} a ${quien(u)}`, 'casos'); }, () => editar('casos', c.uuid, { responsable_id: u })); }
     };
@@ -797,13 +731,9 @@
     if (db.sinFinanzas) { v.innerHTML = '<p class="aviso oro">El módulo de finanzas necesita la migración <code>20261207000001_finanzas_y_conversion_citas.sql</code> en Supabase. Cuando se aplique, aparecerá aquí.</p>'; return; }
     const per = db.finanzas.filter((f) => enPeriodo(f.fecha)), suma = (t) => per.filter((f) => f.tipo === t).reduce((s, f) => s + f.valor, 0);
     const cart = cartera(), porCobrar = cart.reduce((s, x) => s + Math.max(0, x.saldo), 0), vencido = cart.filter((x) => x.vencido).reduce((s, x) => s + x.saldo, 0);
-    const agrupar = (clave) => { const r = {}; per.filter((f) => f.tipo === 'pago').forEach((f) => { const k = (db.casos.find((c) => c.id === f.caso) || {})[clave] || ''; r[k] = (r[k] || 0) + f.valor; }); return Object.entries(r).sort((a, b) => b[1] - a[1]); };
     v.innerHTML = `<div class="barra-vista">${selPeriodo()}<button class="btn btn-primario" id="finNuevo">${ico('mas')}Registrar movimiento</button></div>
-      <div class="kpis">${kpi('Recaudado', cop(suma('pago')), 'pagos recibidos en el periodo')}${kpi('Honorarios pactados', cop(suma('honorario')), 'en el periodo')}${kpi('Gastos', cop(suma('gasto')), 'en el periodo')}
-        ${kpi('Por cobrar', cop(porCobrar), plural(cart.filter((x) => x.saldo > 0).length, 'caso') + ' con saldo')}${kpi('Vencido', cop(vencido), plural(cart.filter((x) => x.vencido).length, 'caso'), vencido ? 'alerta' : '')}</div>
-      <div class="rejilla"><section class="tarjeta"><header><h2>Recaudo por responsable</h2></header>${hbarras(agrupar('responsable').map(([k, n]) => [k ? quien(k) : 'Sin responsable', n, cop(n)]))}</section>
-        <section class="tarjeta"><header><h2>Recaudo por área</h2></header>${hbarras(agrupar('area').map(([k, n]) => [k ? areaCorta(k) : 'Sin área', n, cop(n)]))}</section></div>
-      <div class="pestanas" role="tablist" style="margin-top:22px"><button role="tab" data-tab="cartera" aria-selected="${fFin.pestana === 'cartera'}">Cartera por caso</button><button role="tab" data-tab="movimientos" aria-selected="${fFin.pestana === 'movimientos'}">Movimientos</button></div>
+      <div class="stats">${stat(cop(suma('pago')), 'Recaudado en el periodo', 'dinero')}${stat(cop(porCobrar), 'Por cobrar', 'reloj')}${stat(cop(vencido), 'Vencido', 'alerta', vencido ? 'alerta' : '')}</div>
+      <div class="pestanas" role="tablist"><button role="tab" data-tab="cartera" aria-selected="${fFin.pestana === 'cartera'}">Cartera por caso</button><button role="tab" data-tab="movimientos" aria-selected="${fFin.pestana === 'movimientos'}">Movimientos</button></div>
       <div id="finCuerpo"></div>`;
     const pintar = () => {
       if (fFin.pestana === 'cartera') {
@@ -874,8 +804,6 @@
 
   // Equipo
   VISTAS.equipo = (v) => {
-    const filasPerm = [['Solicitudes y clientes', 'solicitudes'], ['Tomar solicitudes de la bandeja', 'tomar'], ['Asignar solicitudes a otros', 'asignar'], ['Abrir caso desde una solicitud', 'convertir'], ['Ver y gestionar casos', 'casos'],
-      ['Crear clientes y casos directamente', 'crear'], ['Supervisar al equipo', 'supervisar'], ['Finanzas', 'finanzas'], ['Gestionar equipo', 'equipo'], ['Resumen y actividad', 'actividad']];
     const admins = db.equipo.filter((u) => u.rol === 'admin').length;
     // Nunca uno mismo ni el último administrador: el panel quedaría sin quien lo gestione
     const quitable = (u) => puede('equipo') && u.id !== yo.id && !(u.rol === 'admin' && admins < 2);
@@ -891,9 +819,10 @@
           <label>Rol<select id="uRol">${opciones({ abogado: 'Abogado', asistente: 'Asistente', admin: 'Administrador' })}</select></label>
           <div class="ancho"><span class="etq">Especialidades</span><div class="areas-check">${L.areas.map((a) => `<label><input type="checkbox" value="${a.id}"> ${esc(a.corto)}</label>`).join('')}</div></div>
           <button class="btn btn-primario ancho">Añadir</button></form>`}</section>
-        <section class="tarjeta"><header><h2>Permisos por rol</h2></header><div class="tabla-envoltura plana"><table class="permisos"><thead><tr><th>Permiso</th><th>Admin.</th><th>Abogado</th><th>Asistente</th></tr></thead><tbody>
-          ${filasPerm.map(([t, k]) => `<tr class="fija"><td>${t}</td>${['admin', 'abogado', 'asistente'].map((r) => PERMISOS[r].includes(k) ? '<td class="si">Sí</td>' : '<td class="no">—</td>').join('')}</tr>`).join('')}</tbody></table></div>
-          <p class="explica">Los abogados solo ven sus solicitudes y casos asignados. Estas reglas se aplican en la base de datos (RLS), no solo en la interfaz.</p></section>
+        <section class="tarjeta"><header><h2>Qué puede hacer cada rol</h2></header><ul class="roles">
+          <li><strong>Administrador</strong>Todo: asigna, ve finanzas y gestiona el equipo.</li>
+          <li><strong>Abogado</strong>Toma solicitudes de la bandeja y lleva sus propios casos.</li>
+          <li><strong>Asistente</strong>Reparte las solicitudes y registra clientes; no ve casos.</li></ul></section>
       </div>`;
     $('.personas', v).addEventListener('click', (e) => {
       const b = e.target.closest('[data-quitar-u]'); if (!b) return;

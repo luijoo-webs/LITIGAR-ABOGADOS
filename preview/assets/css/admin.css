@@ -98,8 +98,6 @@ button { cursor: pointer; }
 .insignia.real::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; }
 .menu-movil { display: none; border: 1px solid var(--linea); background: #fff; border-radius: var(--r); width: 38px; height: 38px; place-items: center; flex: none; }
 .vista { padding: 24px 32px 64px; outline: none; max-width: 1440px; }
-.vista > * { animation: entrar .35s var(--ease) both; }
-@keyframes entrar { from { opacity: 0; transform: translateY(6px); } }
 
 /* Barras de herramientas */
 .barra-vista { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -346,12 +344,39 @@ textarea { resize: vertical; }
 .modal-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-acciones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 
+/* Actividad */
+.dia-actividad { margin-bottom: 18px; }
+.dia-actividad h3 { font-family: var(--sans); font-size: .74rem; font-weight: 600; letter-spacing: .04em; color: var(--gris); margin: 0 0 6px; }
+.dia-actividad h3::first-letter { text-transform: uppercase; }
+.dia-actividad ol { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--linea); border-radius: 6px; }
+.dia-actividad li { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--linea-2); font-size: .86rem; }
+.dia-actividad li:last-child { border-bottom: 0; }
+.dia-actividad time { color: var(--gris); font-size: .76rem; min-width: 52px; font-variant-numeric: tabular-nums; }
+.dia-actividad strong { font-weight: 600; }
+
+/* Equipo */
+.personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.persona { background: #fff; border: 1px solid var(--linea); border-radius: 6px; padding: 16px; display: flex; gap: 12px; align-items: flex-start; }
+.persona > div { min-width: 0; flex: 1; }
+.persona h3 { font-family: var(--sans); font-size: .95rem; font-weight: 600; margin: 0; }
+.persona p { margin: 2px 0 0; font-size: .8rem; color: var(--gris); overflow-wrap: anywhere; }
+.etiquetas { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.etiquetas span { font-size: .7rem; font-weight: 600; padding: 2px 8px; border-radius: 20px; background: #F0EFEA; color: #3A4252; }
+.etiquetas .rol-admin { background: var(--azul-900); color: var(--oro-claro); }
+.btn-quitar { margin-top: 12px; background: none; border: 0; padding: 0; color: var(--peligro); font-size: .78rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.btn-quitar[disabled] { opacity: .5; }
+.etq { display: block; font-size: .78rem; font-weight: 600; color: var(--gris); margin-bottom: 6px; }
+.roles { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; font-size: .86rem; color: var(--gris); }
+.roles strong { display: block; color: var(--tinta); font-weight: 600; }
+.tareas select { padding: 6px 9px; border: 1px solid var(--linea); border-radius: var(--r); background: #fff; font-size: .82rem; max-width: 200px; }
+td.rojo { color: var(--peligro); font-weight: 600; }
+
 .si { color: var(--ok); font-weight: 600; } .no { color: #C0C6D2; }
 .pestanas { display: flex; gap: 2px; margin-bottom: 14px; border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
 .pestanas button { border: 0; background: none; padding: 9px 14px; font-weight: 600; font-size: .86rem; color: var(--gris); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .pestanas button[aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--oro); }
 .areas-check { display: flex; flex-wrap: wrap; gap: 6px; }
-.areas-check label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--linea); border-radius: 20px; padding: 5px 11px; font-size: .82rem; background: #fff; font-weight: 500; color: var(--tinta); }
+.areas-check label { white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--linea); border-radius: 20px; padding: 5px 11px; font-size: .82rem; background: #fff; font-weight: 500; color: var(--tinta); }
 .aviso { font-size: .84rem; border-radius: var(--r); padding: 12px 14px; background: #F3F6FB; color: #2A3B5E; margin-bottom: 16px; line-height: 1.5; }
 .aviso.oro { background: var(--oro-tenue); color: #6B5212; }
 
