@@ -37,7 +37,7 @@
     asistente: ['tareas', 'solicitudes', 'clientes', 'articulos', 'asignar', 'convertir'],
     abogado: ['tareas', 'solicitudes', 'casos', 'clientes', 'tomar', 'convertir'],
   };
-  const inicio = () => 'tareas';
+  const inicio = () => 'solicitudes';
   const saludo = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
   const primerNombre = (n) => String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0];
   const puede = (p) => PERMISOS[yo.rol].includes(p);
@@ -191,8 +191,8 @@
 
   /* ===== Navegación ===== */
   const MODULOS = [
-    ['tareas', 'Tareas', 'Lo que hay que hacer, para quién y para cuándo'],
     ['solicitudes', 'Solicitudes', 'Personas que pidieron una cita desde el sitio web'],
+    ['tareas', 'Tareas', 'Lo que hay que hacer, para quién y para cuándo'],
     ['casos', 'Casos', 'Los procesos de la firma y lo que falta hacer en cada uno'],
     ['clientes', 'Clientes', 'Datos de las personas y empresas que representa la firma'],
     ['articulos', 'Artículos', 'Lo que se publica en la sección Conocimiento del sitio web'],
@@ -965,12 +965,12 @@
   } else {
     $$('input, button', fa).forEach((el) => (el.disabled = false));
     fa.addEventListener('submit', async (e) => {
-      e.preventDefault(); const b = $('button', fa); b.disabled = true; msj.textContent = 'Verificando…';
+      e.preventDefault(); const b = $('button', fa); b.disabled = true; msj.textContent = 'Verificando…'; msj.classList.add('info');
       try {
         await auth('password', { email: $('#correo').value.trim(), password: $('#clave').value });
         await abrirSesion(); fa.reset(); msj.textContent = '';
       } catch (err) {
-        olvidarSesion();
+        olvidarSesion(); msj.classList.remove('info');
         msj.textContent = /invalid login|invalid_grant/i.test(err.message) ? 'Correo o contraseña incorrectos.' : err.message;
       }
       b.disabled = false;
@@ -1009,11 +1009,11 @@
   const act = /^#activar=(invite|recovery):([\w-]+)$/.exec(location.hash);
   if (CONFIGURADO && act) {
     history.replaceState(null, '', location.pathname); // no dejar el código en la barra de direcciones
-    msj.textContent = 'Abriendo su enlace…';
+    msj.textContent = 'Abriendo su enlace…'; msj.classList.add('info');
     pedir('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: act[1], token_hash: act[2] }) }).then((s) => {
       ses = Object.assign({}, s, { expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (+s.expires_in || 3600) }); guardarSes();
       msj.textContent = ''; pantallaClave(act[1], s.user);
-    }).catch(() => { olvidarSesion(); msj.textContent = vencido; });
+    }).catch(() => { olvidarSesion(); msj.classList.remove('info'); msj.textContent = vencido; });
   } else if (CONFIGURADO && (h.get('access_token') || h.get('error_code'))) {
     // Enlaces que envía Supabase por correo ("¿Olvidó su contraseña?"): vuelven con la sesión en el hash
     history.replaceState(null, '', location.pathname);
@@ -1039,8 +1039,8 @@
       if (!correo) { msj.textContent = 'Escriba su correo arriba y vuelva a pulsar "¿Olvidó su contraseña?".'; return; }
       try {
         await pedir('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email: correo }) });
-        msj.textContent = 'Si el correo pertenece a una cuenta, le llegará un enlace para crear una contraseña nueva.';
-      } catch (err) { msj.textContent = 'No se pudo enviar el enlace: ' + err.message; }
+        msj.classList.add('info'); msj.textContent = 'Si el correo pertenece a una cuenta, le llegará un enlace para crear una contraseña nueva.';
+      } catch (err) { msj.classList.remove('info'); msj.textContent = 'No se pudo enviar el enlace: ' + err.message; }
     });
   }
 

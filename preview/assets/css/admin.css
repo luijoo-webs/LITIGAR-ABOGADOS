@@ -41,6 +41,7 @@ button { cursor: pointer; }
 #formAcceso input { padding: 11px 13px; border: 1px solid var(--linea); border-radius: var(--r); background: #FAFAF8; }
 .aviso-demo { font-size: .8rem; text-align: left; color: #6B5212; background: var(--oro-tenue); border-radius: var(--r); padding: 12px 14px; line-height: 1.5; }
 .acceso-msj { min-height: 1.2em; margin: 0; font-size: .84rem; color: var(--peligro); text-align: left; }
+.acceso-msj.info { color: var(--gris); }
 .olvido { background: none; border: 0; padding: 0; font-size: .82rem; color: var(--gris); text-decoration: underline; cursor: pointer; align-self: flex-start; }
 #entrarDemo { width: 100%; padding: 12px; background: var(--azul-900); color: #fff; border-color: var(--oro); }
 .volver { font-size: .85rem; color: var(--gris); }
@@ -544,14 +545,17 @@ button.t-pill { padding: 0 13px; font-weight: 600; }
   .buscador { width: 240px; }
 }
 @media (max-width: 960px) {
-  .app { grid-template-columns: 1fr; }
-  .lateral { position: fixed; z-index: 15; left: 0; width: 260px; transform: translateX(-100%); transition: transform .3s var(--ease); }
-  .lateral.abierto { transform: none; box-shadow: 20px 0 50px -20px rgba(0, 0, 0, .5); }
-  .menu-movil { display: grid; }
+  .app { grid-template-columns: 200px 1fr; }
   .barra { flex-wrap: wrap; padding: 12px 18px; gap: 10px 12px; }
   .buscador { order: 5; width: 100%; margin: 0; }
   .insignia { margin-left: auto; }
   .vista { padding: 18px 18px 56px; }
+}
+@media (max-width: 700px) {
+  .app { grid-template-columns: 1fr; }
+  .lateral { position: fixed; z-index: 15; left: 0; width: 260px; transform: translateX(-100%); transition: transform .3s var(--ease); }
+  .lateral.abierto { transform: none; box-shadow: 20px 0 50px -20px rgba(0, 0, 0, .5); }
+  .menu-movil { display: grid; }
 }
 @media (max-width: 640px) {
   .barra h1 { font-size: 1.25rem; }
