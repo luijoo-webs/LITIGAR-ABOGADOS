@@ -192,7 +192,7 @@
   /* ===== Navegación ===== */
   const MODULOS = [
     ['solicitudes', 'Solicitudes', 'Personas que pidieron una cita desde el sitio web'],
-    ['tareas', 'Tareas', 'Lo que hay que hacer, para quién y para cuándo'],
+    ['tareas', 'Tareas', 'Su día: avisos, la semana y lo que hay pendiente'],
     ['casos', 'Casos', 'Los procesos de la firma y lo que falta hacer en cada uno'],
     ['clientes', 'Clientes', 'Datos de las personas y empresas que representa la firma'],
     ['articulos', 'Artículos', 'Lo que se publica en la sección Conocimiento del sitio web'],
@@ -203,9 +203,9 @@
 
   function nav() {
     const cuentas = { solicitudes: porTomar().length + misCitas().filter((c) => c.asignado === yo.id && ABIERTAS.includes(c.estado)).length,
-      tareas: (db.tareas || []).filter((t) => !t.hecha && t.asignado === yo.id && t.vence && t.vence <= dia()).length };
+      tareas: db.sinTareas ? 0 : avisos().length + db.tareas.filter((t) => !t.hecha && t.asignado === yo.id && t.vence && t.vence <= dia()).length };
     const visibles = MODULOS.filter(([k]) => puede(k));
-    $('#nav').innerHTML = visibles.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'tareas' ? ' roja' : ''}" title="${k === 'tareas' ? 'Sus tareas para hoy o atrasadas' : 'Solicitudes por atender'}">${cuentas[k]}</span>` : ''}</button>`).join('')
+    $('#nav').innerHTML = visibles.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'tareas' ? ' roja' : ''}" title="${k === 'tareas' ? 'Avisos y tareas para hoy' : 'Solicitudes por atender'}">${cuentas[k]}</span>` : ''}</button>`).join('')
       + (puede('finanzas') && !db.sinFinanzas ? `<button class="nav-accion" data-accion="pago">${ico('mas')}<span>Registrar pago</span></button>` : '');
   }
   function pintarVista() { VISTAS[actual]($('#vista')); }
@@ -309,32 +309,83 @@
         <span class="t-meta"><span class="t-tag">${t.caso ? 'Caso ' + esc(t.caso) : TIPO_T[t.tipo]}</span>${t.urgente ? '<span class="t-urg">Urgente</span>' : ''}${t.vence ? `<span>${cuandoTxt(t)}</span>` : ''}${t.detalle ? '<span title="Tiene detalle">···</span>' : ''}</span></button>
       <span class="avatar mini${t.asignado ? '' : ' libre'}" title="${t.asignado ? 'Para ' + esc(quien(t.asignado)) : 'Cualquiera del equipo'}">${t.asignado ? iniciales(quien(t.asignado)) : '?'}</span></article>`;
 
+  // Avisos: lo que pide atención, calculado con los datos (no hay que configurar nada)
+  function avisos() {
+    const xs = [], ahora = Date.now(), admin = yo.rol === 'admin';
+    const ver = (ab) => `<button type="button" class="btn btn-borde btn-sm" data-abrir="${ab}">Ver</button>`;
+    const cola = porTomar();
+    if (cola.length && (puede('tomar') || puede('asignar'))) xs.push({ tono: 'oro', ico: 'solicitudes', texto: `${plural(cola.length, 'solicitud nueva', 'solicitudes nuevas')} en la bandeja`,
+      sub: `La más antigua llegó ${hace(cola[0].creada)}`, accion: '<button type="button" class="btn btn-oro btn-sm" data-ir="solicitudes">Ver bandeja</button>' });
+    db.citas.filter((c) => c.asignado === yo.id && ABIERTAS.includes(c.estado) && ahora - fecha(c.creada) > 864e5).forEach((c) =>
+      xs.push({ tono: 'rojo', ico: 'reloj', texto: `${esc(nombreCita(c))} espera su llamada`, sub: `Solicitud ${esc(c.id)} · recibida ${hace(c.creada)}`, accion: ver(`cita:${esc(c.id)}`) }));
+    (admin ? db.citas : db.citas.filter((c) => c.asignado === yo.id)).filter((c) => c.estado === 'confirmada' && c.fecha_confirmada && [dia(), dia(1)].includes(diaLocal(c.fecha_confirmada)))
+      .forEach((c) => xs.push({ tono: 'azul', ico: 'agenda', texto: `Cita ${diaLocal(c.fecha_confirmada) === dia() ? 'hoy' : 'mañana'} a las ${hora(c.fecha_confirmada)}`,
+        sub: `${esc(nombreCita(c))}${admin && c.asignado && c.asignado !== yo.id ? ' · con ' + esc(quien(c.asignado)) : ''}`, accion: ver(`cita:${esc(c.id)}`) }));
+    db.tareas.filter((t) => !t.hecha && t.asignado === yo.id && t.creadoPor && t.creadoPor !== yo.id && ahora - fecha(t.creado) < 3 * 864e5).forEach((t) =>
+      xs.push({ tono: 'azul', ico: 'tareas', texto: `${esc(primerNombre(quien(t.creadoPor)))} le asignó una tarea`, sub: esc(t.titulo), accion: `<button type="button" class="btn btn-borde btn-sm" data-editar-t="${esc(t.id)}">Ver</button>` }));
+    const misAtras = db.tareas.filter((t) => !t.hecha && t.asignado === yo.id && t.vence && t.vence < dia()).length;
+    if (misAtras) xs.push({ tono: 'rojo', ico: 'alerta', texto: `Tiene ${plural(misAtras, 'tarea atrasada', 'tareas atrasadas')}`, sub: 'Aparecen primero en sus pendientes', accion: '' });
+    if (puede('convertir')) db.citas.filter((c) => c.estado === 'atendida' && !c.caso && (admin || c.asignado === yo.id)).forEach((c) =>
+      xs.push({ tono: 'oro', ico: 'casos', texto: `¿${esc(nombreCita(c))} contrató a la firma?`, sub: 'Ya fue atendida y no tiene caso abierto', accion: ver(`cita:${esc(c.id)}`) }));
+    if (admin) {
+      const sinResp = db.casos.filter((c) => !c.responsable && c.estado !== 'cerrado').length;
+      if (sinResp) xs.push({ tono: 'oro', ico: 'casos', texto: `${plural(sinResp, 'caso')} sin responsable`, sub: 'Elija quién lo lleva desde la ficha del caso', accion: '<button type="button" class="btn btn-borde btn-sm" data-ir="casos">Ver casos</button>' });
+      if (!db.sinFinanzas) { const venc = cartera().filter((x) => x.vencido);
+        if (venc.length) xs.push({ tono: 'rojo', ico: 'dinero', texto: `${cop(venc.reduce((s, x) => s + x.saldo, 0))} en cobros vencidos`, sub: plural(venc.length, 'caso'), accion: '<button type="button" class="btn btn-borde btn-sm" data-ir="finanzas">Ver</button>' }); }
+    }
+    return xs;
+  }
+  // Citas confirmadas de un día (las propias; el administrador ve todas)
+  const citasDia = (f) => db.citas.filter((c) => c.estado === 'confirmada' && c.fecha_confirmada && diaLocal(c.fecha_confirmada) === f && (yo.rol === 'admin' || c.asignado === yo.id))
+    .sort((a, b) => a.fecha_confirmada.localeCompare(b.fecha_confirmada));
+
   VISTAS.tareas = (v) => {
     if (db.sinTareas) { v.innerHTML = '<p class="aviso oro">Las tareas necesitan la migración <code>20261209000001_tareas.sql</code> en Supabase. Cuando se aplique, aparecerán aquí.</p>'; return; }
     const filtro = { mias: (t) => t.asignado === yo.id, asigne: (t) => t.creadoPor === yo.id && t.asignado !== yo.id, todas: () => true }[fTar];
     const vis = db.tareas.filter(filtro), pend = vis.filter((t) => !t.hecha);
     const hechasHoy = vis.filter((t) => t.hecha && t.hechaEn && diaLocal(t.hechaEn) === dia()).length;
+    const hechas7 = vis.filter((t) => t.hecha && t.hechaEn && diaLocal(t.hechaEn) >= dia(-6)).length;
     const paraHoy = pend.filter((t) => t.vence && t.vence <= dia()).length, atras = pend.filter((t) => carril(t) === 'atras').length;
-    const total = hechasHoy + paraHoy, pct = total ? Math.round((hechasHoy / total) * 100) : 100;
+    const semana = pend.filter((t) => t.vence && t.vence > dia() && t.vence <= dia(7)).length;
+    const total = hechasHoy + paraHoy, pct = total ? Math.round((hechasHoy / total) * 100) : 0;
+    const av = avisos();
     const orden = (a, b) => Number(b.urgente) - Number(a.urgente) || String(a.vence).localeCompare(String(b.vence)) || a.creado.localeCompare(b.creado);
-    const grupos = CARRILES.map(([k, n]) => [k, n, pend.filter((t) => carril(t) === k).sort(orden)]).filter(([k, , xs]) => xs.length || k === 'hoy');
+    const grupos = CARRILES.map(([k, n]) => [k, n, pend.filter((t) => carril(t) === k).sort(orden)]).filter(([, , xs]) => xs.length);
     const hechas = vis.filter((t) => t.hecha).sort((a, b) => String(b.hechaEn).localeCompare(String(a.hechaEn))).slice(0, 12);
-    v.innerHTML = `<section class="t-hero"><div><p class="t-fecha">${fdia(dia())}</p>
-        <h2>${paraHoy ? `${paraHoy === 1 ? 'Queda' : 'Quedan'} ${plural(paraHoy, 'tarea')} para hoy` : hechasHoy ? '¡Listo por hoy!' : 'Hoy está despejado'}</h2>
-        <p class="t-sub">${atras ? `${plural(atras, 'tarea atrasada', 'tareas atrasadas')}: empiece por ahí.` : pend.length ? `${plural(pend.length, 'pendiente')} en total.` : 'No hay pendientes. Escriba la próxima aquí abajo.'}</p></div>
+    const dias = [0, 1, 2, 3, 4, 5, 6].map((n) => { const f = dia(n); return { f, n, ts: pend.filter((t) => t.vence === f), cs: citasDia(f) }; });
+    const nomDia = (d) => (d.n === 0 ? 'Hoy' : d.n === 1 ? 'Mañana' : fecha(d.f).toLocaleDateString('es-CO', { weekday: 'long' }));
+    const frase = av.length ? `${plural(av.length, 'aviso')} y ${plural(paraHoy, 'tarea')} para hoy` : paraHoy ? `${plural(paraHoy, 'tarea')} para hoy` : 'Todo al día';
+    v.innerHTML = `<section class="t-hero"><div><p class="t-fecha">${fdia(dia())}</p><h2>${frase}</h2>
+        <p class="t-sub">${atras ? `Empiece por ${atras === 1 ? 'la tarea atrasada' : `las ${atras} tareas atrasadas`}.` : av.length ? 'Revise los avisos de la derecha.' : 'No hay nada urgente. Buen momento para adelantar la semana.'}</p></div>
         <div class="t-anillo" style="--p:${pct}" role="img" aria-label="${hechasHoy} de ${total} tareas de hoy hechas"><b>${hechasHoy}<small>/${total}</small></b><span>hechas hoy</span></div></section>
-      <form class="t-rapida" id="tRapida"><span class="t-mas">${ico('mas')}</span><input id="tNueva" required minlength="2" maxlength="200" placeholder="Escriba una tarea y pulse Enter" aria-label="Nueva tarea" autocomplete="off">
-        <div class="t-opciones">
-          <label class="t-pill" title="Para quién">${ico('usuario')}<select id="tPara" aria-label="Para quién">${opcPara(rapida.para ?? yo.id)}</select></label>
-          <label class="t-pill" title="Para cuándo">${ico('agenda')}<select id="tCuando" aria-label="Para cuándo">${opciones(CUANDO, rapida.cuando)}</select></label>
-          <label class="t-pill" title="Sobre qué">${ico('casos')}<select id="tSobre" aria-label="Sobre qué">${opcSobre(rapida.sobre)}</select></label>
-          <button type="button" class="t-pill t-urg-btn" id="tUrg" aria-pressed="${rapida.urg}">${ico('rayo')}Urgente</button>
-          <button class="btn btn-oro">Agregar</button></div></form>
-      <div class="t-barra"><div class="segmento" role="tablist" aria-label="Qué tareas ver">${[['mias', 'Mías'], ['asigne', 'Las que asigné'], ['todas', yo.rol === 'admin' ? 'Todo el equipo' : 'Todas']].map(([k, t]) =>
-        `<button type="button" role="tab" data-ft="${k}" aria-selected="${fTar === k}" aria-pressed="${fTar === k}">${t}</button>`).join('')}</div>
-        <button type="button" class="enlace" id="tDetalle">Tarea con detalle y fecha exacta</button></div>
-      <div class="t-carriles">${grupos.map(([k, n, xs]) => `<section class="carril c-${k}"><header><h3>${n}</h3><b>${xs.length}</b></header>${xs.map(tarjeta).join('') || '<p class="carril-vacio">Nada para hoy.</p>'}</section>`).join('')}</div>
-      ${hechas.length ? `<details class="t-hechas"><summary>Hechas hace poco <b>${hechas.length}</b></summary><div class="t-lista-hechas">${hechas.map(tarjeta).join('')}</div></details>` : ''}`;
+      <div class="t-resumen">
+        <div class="tr ${paraHoy ? 'tr-oro' : ''}"><b>${paraHoy}</b><span>Para hoy</span></div>
+        <div class="tr ${atras ? 'tr-rojo' : ''}"><b>${atras}</b><span>Atrasadas</span></div>
+        <div class="tr"><b>${semana}</b><span>Próximos 7 días</span></div>
+        <div class="tr tr-verde"><b>${hechas7}</b><span>Hechas en 7 días</span></div></div>
+      <section class="t-semana" aria-label="Su semana"><div class="t-semana-cab"><h2>Su semana</h2><span class="nota-vista">Citas confirmadas y tareas con fecha</span></div>
+        <div class="semana">${dias.map((d) => { const items = [...d.cs.map((c) => `<li class="s-cita" data-abrir="cita:${esc(c.id)}">${hora(c.fecha_confirmada)} · ${esc(nombreCita(c))}</li>`),
+          ...d.ts.map((t) => `<li class="s-tarea${t.urgente ? ' urg' : ''}" data-editar-t="${esc(t.id)}">${esc(t.titulo)}</li>`)];
+          return `<div class="sdia${d.n === 0 ? ' hoy' : ''}${items.length ? '' : ' libre'}"><p class="sdia-nom">${nomDia(d)}</p><b class="sdia-num">${fecha(d.f).getDate()}</b>
+            ${items.length ? `<ul>${items.slice(0, 3).join('')}</ul>${items.length > 3 ? `<span class="sdia-mas">+${items.length - 3} más</span>` : ''}` : '<span class="sdia-vacio">Libre</span>'}</div>`; }).join('')}</div></section>
+      <div class="t-cuerpo-grid"><div class="t-principal">
+        <form class="t-rapida" id="tRapida"><span class="t-mas">${ico('mas')}</span><input id="tNueva" required minlength="2" maxlength="200" placeholder="Escriba una tarea y pulse Enter" aria-label="Nueva tarea" autocomplete="off">
+          <div class="t-opciones">
+            <label class="t-pill" title="Para quién">${ico('usuario')}<select id="tPara" aria-label="Para quién">${opcPara(rapida.para ?? yo.id)}</select></label>
+            <label class="t-pill" title="Para cuándo">${ico('agenda')}<select id="tCuando" aria-label="Para cuándo">${opciones(CUANDO, rapida.cuando)}</select></label>
+            <label class="t-pill" title="Sobre qué">${ico('casos')}<select id="tSobre" aria-label="Sobre qué">${opcSobre(rapida.sobre)}</select></label>
+            <button type="button" class="t-pill t-urg-btn" id="tUrg" aria-pressed="${rapida.urg}">${ico('rayo')}Urgente</button>
+            <button class="btn btn-oro">Agregar</button></div></form>
+        <div class="t-barra"><div class="segmento" role="tablist" aria-label="Qué tareas ver">${[['mias', 'Mías'], ['asigne', 'Las que asigné'], ['todas', yo.rol === 'admin' ? 'Todo el equipo' : 'Todas']].map(([k, t]) =>
+          `<button type="button" role="tab" data-ft="${k}" aria-selected="${fTar === k}" aria-pressed="${fTar === k}">${t}</button>`).join('')}</div>
+          <button type="button" class="enlace" id="tDetalle">Tarea con detalle y fecha exacta</button></div>
+        ${grupos.length ? grupos.map(([k, n, xs]) => `<section class="t-grupo c-${k}"><header><h3>${n}</h3><b>${xs.length}</b></header><div class="t-tarjetas">${xs.map(tarjeta).join('')}</div></section>`).join('')
+          : `<div class="vacio-caja">${fTar === 'mias' ? 'No tiene tareas pendientes.' : 'No hay tareas pendientes en esta vista.'} Escriba una arriba y pulse Enter.</div>`}
+        ${hechas.length ? `<details class="t-hechas"><summary>Hechas hace poco <b>${hechas.length}</b></summary><div class="t-tarjetas">${hechas.map(tarjeta).join('')}</div></details>` : ''}
+      </div>
+      <aside class="t-avisos" aria-label="Avisos"><header><h2>${ico('alerta')}Avisos</h2>${av.length ? `<b>${av.length}</b>` : ''}</header>
+        ${av.length ? `<ul>${av.map((a) => `<li class="av av-${a.tono}"><span class="av-ico">${ico(a.ico)}</span><div><p>${a.texto}</p><small>${a.sub}</small></div>${a.accion}</li>`).join('')}</ul>`
+          : `<div class="av-vacio">${ico('check')}<p>Sin avisos.<br>Aquí aparecen solicitudes nuevas, citas de hoy y mañana, tareas que le asignen y cobros vencidos.</p></div>`}</aside></div>`;
     $('#tRapida').addEventListener('submit', (e) => {
       e.preventDefault(); const n = $('#tNueva'), tit = n.value.trim(); if (tit.length < 2) return;
       n.disabled = true;
@@ -343,6 +394,7 @@
     });
     v.onchange = (e) => { const id = e.target.id; if (id === 'tPara') rapida.para = e.target.value; if (id === 'tCuando') rapida.cuando = e.target.value; if (id === 'tSobre') rapida.sobre = e.target.value; };
     v.onclick = (e) => {
+      const irA = e.target.closest('[data-ir]'); if (irA) { ir(irA.dataset.ir); return; }
       const f = e.target.closest('[data-ft]'); if (f) { fTar = f.dataset.ft; pintarVista(); return; }
       const u = e.target.closest('#tUrg'); if (u) { rapida.urg = !rapida.urg; u.setAttribute('aria-pressed', rapida.urg); return; }
       if (e.target.closest('#tDetalle')) { formTarea({ asignado: rapida.para ?? yo.id, tipo: rapida.sobre.startsWith('caso:') ? 'caso' : rapida.sobre, caso: rapida.sobre.startsWith('caso:') ? rapida.sobre.slice(5) : null, vence: fechaCuando(rapida.cuando) }); return; }
@@ -852,32 +904,43 @@
     const admin = puede('equipo'), admins = db.equipo.filter((u) => u.rol === 'admin').length;
     // Nunca uno mismo ni el último administrador: el panel quedaría sin quien lo gestione
     const quitable = (u) => admin && u.id !== yo.id && !(u.rol === 'admin' && admins < 2);
+    const sinNombre = (u) => !u.nombre || u.nombre === u.correo;
     const nT = (u) => db.tareas.filter((t) => !t.hecha && t.asignado === u.id).length, nC = (u) => db.casos.filter((c) => c.responsable === u.id && c.estado !== 'cerrado').length;
+    const nS = (u) => db.citas.filter((c) => c.asignado === u.id && EN_CURSO.includes(c.estado)).length;
     v.innerHTML = `${admin ? `<section class="eq-invitar"><div><h2>¿Alguien nuevo en la firma?</h2><p>Escriba su nombre, su correo y qué hará. El panel le da un enlace para enviárselo por WhatsApp: con él crea su contraseña y entra.</p></div>
         <button type="button" class="btn btn-oro btn-grande" id="eqInvitar">${ico('mas')}Invitar a alguien</button></section>` : ''}
-      <ul class="eq-lista">${db.equipo.map((u) => `<li><span class="avatar">${iniciales(u.nombre)}</span>
-        <div class="eq-quien"><strong>${esc(u.nombre)}${u.id === yo.id ? ' <span class="tenue">(usted)</span>' : ''}</strong><small>${esc(u.correo)}</small></div>
-        <div class="eq-num"><b>${nT(u)}</b><span>tareas</span></div><div class="eq-num"><b>${nC(u)}</b><span>casos</span></div>
-        <div class="eq-rol">${admin && u.id !== yo.id ? `<select data-rol="${esc(u.id)}" aria-label="Rol de ${esc(u.nombre)}">${opciones(ROLES, u.rol)}</select>` : `<span class="etq-rol rol-${u.rol}">${ROLES[u.rol]}</span>`}</div>
-        <div class="eq-acc">${admin && u.id !== yo.id ? `<button type="button" class="btn btn-borde btn-sm" data-enlace="${esc(u.id)}" title="Para quien olvidó su contraseña o no alcanzó a usar su enlace">Nuevo enlace</button>` : ''}
-          ${quitable(u) ? `<button type="button" class="btn-x" data-quitar-u="${esc(u.id)}" title="Quitar del equipo" aria-label="Quitar a ${esc(u.nombre)} del equipo">×</button>` : ''}</div></li>`).join('')}</ul>`;
+      <div class="eq-grid">${db.equipo.map((u) => `<article class="eq-card">
+        <div class="eq-top"><span class="avatar">${iniciales(sinNombre(u) ? u.correo : u.nombre)}</span><div class="eq-quien">
+          <strong>${sinNombre(u) ? '<span class="tenue">Sin nombre</span>' : esc(u.nombre)}${u.id === yo.id ? ' <span class="eq-usted">usted</span>' : ''}</strong><small>${esc(u.correo)}</small></div></div>
+        <div class="eq-stats"><span><b>${nS(u)}</b>solicitudes</span><span><b>${nC(u)}</b>casos</span><span><b>${nT(u)}</b>tareas</span></div>
+        <div class="eq-pie">${admin && u.id !== yo.id ? `<select data-rol="${esc(u.id)}" aria-label="Rol de ${esc(u.correo)}">${opciones(ROLES, u.rol)}</select>` : `<span class="etq-rol rol-${u.rol}">${ROLES[u.rol]}</span>`}
+          <span class="eq-acc">${admin || u.id === yo.id ? `<button type="button" class="btn btn-borde btn-sm" data-nombre="${esc(u.id)}">${sinNombre(u) ? 'Poner nombre' : 'Cambiar nombre'}</button>` : ''}
+          ${admin && u.id !== yo.id ? `<button type="button" class="btn btn-borde btn-sm" data-enlace="${esc(u.id)}" title="Para quien olvidó su contraseña o no alcanzó a usar su enlace">Nuevo enlace</button>` : ''}
+          ${quitable(u) ? `<button type="button" class="btn-x" data-quitar-u="${esc(u.id)}" title="Quitar del equipo" aria-label="Quitar a ${esc(u.correo)} del equipo">×</button>` : ''}</span></div>
+      </article>`).join('')}</div>`;
     v.onchange = (e) => {
       const s = e.target.closest('[data-rol]'); if (!s) return;
       const u = db.equipo.find((x) => x.id === s.dataset.rol);
       if (u.rol === 'admin' && admins < 2) { toast('Debe quedar al menos un administrador'); s.value = u.rol; return; }
       s.disabled = true;
-      hacer(`${u.nombre} ahora es ${ROLES[s.value].toLowerCase()}`, null, () => editar('perfiles', u.id, { rol: s.value }));
+      hacer(`${sinNombre(u) ? u.correo : u.nombre} ahora es ${ROLES[s.value].toLowerCase()}`, null, () => editar('perfiles', u.id, { rol: s.value }));
     };
     v.onclick = (e) => {
       if (e.target.closest('#eqInvitar')) { modalInvitar(); return; }
+      const nb = e.target.closest('[data-nombre]');
+      if (nb) { const u = db.equipo.find((x) => x.id === nb.dataset.nombre);
+        dialogo('Equipo', 'Nombre que verá el equipo', `<label class="campo">Nombre y apellido<input name="n" required minlength="2" maxlength="120" value="${sinNombre(u) ? '' : esc(u.nombre)}"></label>
+          <p class="explica">${esc(u.correo)}</p>`, 'Guardar', (d) => { const n = $('[name=n]', d).value.trim();
+          hacer('Nombre guardado', null, async () => { await editar('perfiles', u.id, { nombre: n }); return true; }, (r) => { if (r && u.id === yo.id) { yo.nombre = n; pintarYo(); } }); });
+        return; }
       const en = e.target.closest('[data-enlace]');
       if (en) { const u = db.equipo.find((x) => x.id === en.dataset.enlace); en.disabled = true;
-        pedirEnlace({ usuario_id: u.id }).then((r) => mostrarEnlace(r, u.nombre), (err) => toast(err.message)).finally(() => { en.disabled = false; }); return; }
+        pedirEnlace({ usuario_id: u.id }).then((r) => mostrarEnlace(r, sinNombre(u) ? '' : u.nombre), (err) => toast(err.message)).finally(() => { en.disabled = false; }); return; }
       const b = e.target.closest('[data-quitar-u]'); if (!b) return;
       const u = db.equipo.find((x) => x.id === b.dataset.quitarU); if (!u || !quitable(u)) return;
-      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes, casos y tareas se conservan; reasígnelos desde cada ficha.`)) return;
+      if (!confirm(`¿Quitar a ${sinNombre(u) ? u.correo : u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes, casos y tareas se conservan; reasígnelos desde cada ficha.`)) return;
       b.disabled = true;
-      hacer(`${u.nombre} ya no tiene acceso al panel`, null, () => editar('perfiles', u.id, { activo: false }));
+      hacer('Ya no tiene acceso al panel', null, () => editar('perfiles', u.id, { activo: false }));
     };
   };
 
