@@ -33,8 +33,8 @@
 
   // Permisos por rol (mismo criterio que las políticas RLS de la base de datos).
   const PERMISOS = {
-    admin: ['resumen', 'solicitudes', 'casos', 'clientes', 'supervisar', 'finanzas', 'equipo', 'actividad', 'asignar', 'tomar', 'convertir', 'crear'],
-    asistente: ['solicitudes', 'clientes', 'asignar', 'convertir'],
+    admin: ['resumen', 'solicitudes', 'casos', 'clientes', 'articulos', 'finanzas', 'equipo', 'asignar', 'tomar', 'convertir', 'crear'],
+    asistente: ['solicitudes', 'clientes', 'articulos', 'asignar', 'convertir'],
     abogado: ['solicitudes', 'casos', 'clientes', 'tomar', 'convertir'],
   };
   const inicio = () => (yo.rol === 'admin' ? 'resumen' : 'solicitudes');
@@ -68,6 +68,7 @@
     finanzas: 'M3 6h18v13H3zM3 10h18M7 15h4',
     equipo: 'M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 21c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5',
     actividad: 'M3 12h4l3-7 4 14 3-7h4',
+    articulos: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
     contenido: 'M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17zM14.5 7.5l3 3',
     buscar: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20.5 20.5 16 16',
     wa: 'M4 20l1.3-3.9A8 8 0 1 1 8 19zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z',
@@ -172,13 +173,14 @@
     // Si la tabla de finanzas aún no existe (migración sin aplicar) el resto del panel sigue funcionando.
     const [perf, pesp, clis, casos, acts, movs, citas, fin = [], aud = []] = await Promise.all(rutas.map((r) =>
       api(r).catch((e) => { if (r.startsWith('finanzas')) { sinFinanzas = true; return []; } if (r.startsWith('auditoria')) return []; throw e; })));
+    const [arts, cats] = puede('articulos') ? await Promise.all([api('articulos?select=*&order=actualizado.desc'), api('categorias_articulo?select=*')]) : [[], []];
     const equipo = perf.map((p) => ({ id: p.id, nombre: p.nombre || p.correo, correo: p.correo, rol: p.rol,
       areas: pesp.filter((x) => x.perfil_id === p.id).map((x) => x.especialidad_id) }));
     const nombre = (id) => !id ? 'Sitio web' : (equipo.find((u) => u.id === id) || {}).nombre || 'Usuario inactivo';
     const codCli = Object.fromEntries(clis.map((c) => [c.id, c.codigo]));
     const codCaso = Object.fromEntries(casos.map((c) => [c.id, c.codigo]));
     db = {
-      equipo, sinFinanzas,
+      equipo, sinFinanzas, articulos: arts, categorias: cats,
       clientes: clis.map((c) => ({ id: c.codigo, uuid: c.id, nombre: c.nombre, tipo: c.tipo, documento: c.documento || '', telefono: c.telefono || '',
         correo: c.correo || '', ciudad: c.ciudad || '', desde: c.creado, observaciones: c.observaciones || '' })),
       casos: casos.map((c) => ({ id: c.codigo, uuid: c.id, cliente: codCli[c.cliente_id], responsable: c.responsable_id, area: c.especialidad_id,
@@ -204,23 +206,21 @@
 
   /* ===== Navegación ===== */
   const MODULOS = [
-    ['solicitudes', 'Solicitudes', 'dia', 'Lo que llega desde el sitio web'],
-    ['casos', 'Casos', 'dia', 'Expedientes en curso, sus actividades y su responsable'],
-    ['clientes', 'Clientes', 'dia', 'Personas y empresas que representa la firma'],
-    ['resumen', 'Resumen', 'adm', 'Lo que necesita atención hoy y esta semana'],
-    ['finanzas', 'Finanzas', 'adm', 'Honorarios, pagos recibidos, gastos y lo que falta por cobrar'],
-    ['supervisar', 'Supervisar', 'adm', 'Qué tiene cada integrante y qué falta por asignar'],
-    ['equipo', 'Equipo', 'adm', 'Personas con acceso al panel'], ['actividad', 'Actividad', 'adm', 'Todo lo que se hace en el panel, por día'],
+    ['resumen', 'Inicio', 'Lo que necesita atención hoy y esta semana'],
+    ['solicitudes', 'Solicitudes', 'Personas que pidieron una cita desde el sitio web'],
+    ['casos', 'Casos', 'Los procesos de la firma y lo que falta hacer en cada uno'],
+    ['clientes', 'Clientes', 'Datos de las personas y empresas que representa la firma'],
+    ['articulos', 'Artículos', 'Lo que se publica en la sección Conocimiento del sitio web'],
+    ['finanzas', 'Finanzas', 'Honorarios, pagos recibidos, gastos y lo que falta por cobrar'],
+    ['equipo', 'Equipo', 'Quién está en la firma, qué tiene cada uno y qué falta asignar'],
   ];
-  const GRUPOS = { dia: 'Día a día', adm: 'Administración' };
   let actual = 'solicitudes';
 
   function nav() {
     const cuentas = { solicitudes: porTomar().length + misCitas().filter((c) => c.asignado === yo.id && ABIERTAS.includes(c.estado)).length,
       casos: pendientes(misCasos()).filter((a) => a.fecha < dia()).length };
     const visibles = MODULOS.filter(([k]) => puede(k));
-    $('#nav').innerHTML = Object.entries(GRUPOS).map(([g, gt]) => { const ms = visibles.filter((m) => m[2] === g); return ms.length ? `<p class="nav-grupo">${gt}</p>` +
-      ms.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'casos' ? ' roja' : ''}" title="${k === 'casos' ? 'Actividades vencidas' : 'Solicitudes por atender'}">${cuentas[k]}</span>` : ''}</button>`).join('') : ''; }).join('')
+    $('#nav').innerHTML = visibles.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'casos' ? ' roja' : ''}" title="${k === 'casos' ? 'Actividades vencidas' : 'Solicitudes por atender'}">${cuentas[k]}</span>` : ''}</button>`).join('')
       + (puede('finanzas') && !db.sinFinanzas ? `<button class="nav-accion" data-accion="pago">${ico('mas')}<span>Registrar pago</span></button>` : '');
   }
   function pintarVista() { VISTAS[actual]($('#vista')); }
@@ -228,8 +228,8 @@
     if (!VISTAS[mod] || !puede(mod)) mod = inicio();
     actual = mod; nav();
     const m = MODULOS.find((x) => x[0] === mod);
-    $('#titulo').textContent = m[1]; $('#bajada').textContent = m[3];
-    $('#eyebrow').textContent = mod === inicio() ? `${saludo()}, ${primerNombre(yo.nombre)}` : GRUPOS[m[2]];
+    $('#titulo').textContent = m[1]; $('#bajada').textContent = m[2];
+    $('#eyebrow').textContent = mod === inicio() ? `${saludo()}, ${primerNombre(yo.nombre)}` : 'Panel Litigar';
     const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null; $('#barraExtra').innerHTML = '';
     pintarVista();
     v.focus({ preventScroll: true }); scrollTo(0, 0);
@@ -247,7 +247,7 @@
   function abrir(html) {
     const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null; $('#barraExtra').innerHTML = '';
     const m = MODULOS.find((x) => x[0] === actual);
-    $('#titulo').textContent = m[1]; $('#bajada').textContent = m[3];
+    $('#titulo').textContent = m[1]; $('#bajada').textContent = m[2];
     v.innerHTML = `<div class="ficha"><button type="button" class="volver" id="volver">${ico('volver')}Volver a ${m[1].toLowerCase()}</button>${html}</div>`;
     $('#volver').onclick = cerrar; enFicha = true; scrollTo(0, 0);
   }
@@ -256,7 +256,7 @@
   // Cualquier elemento con data-abrir="tipo:id" abre su ficha (salvo enlaces y controles dentro de la fila)
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-abrir]'); if (!a || e.target.closest('a[href], input, select, textarea, label.check')) return;
-    const [t, id] = a.dataset.abrir.split(':'); ({ cita: detalleCita, caso: detalleCaso, cliente: detalleCliente })[t](id);
+    const [t, id] = a.dataset.abrir.split(':'); ({ cita: detalleCita, caso: detalleCaso, cliente: detalleCliente, articulo: detalleArticulo })[t](id);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-abrir][tabindex]')) e.target.click(); });
 
@@ -698,31 +698,6 @@
     });
   }
 
-  // Supervisar: qué falta asignar y qué tiene cada persona
-  VISTAS.supervisar = (v) => {
-    const sinCita = porTomar(), sinCaso = db.casos.filter((c) => !c.responsable && c.estado !== 'cerrado');
-    v.innerHTML = `<section class="bloque"><div class="bloque-cab"><h2>Por asignar</h2><span class="nota-vista">Elija quién lo atiende</span></div>
-      ${sinCita.length || sinCaso.length ? `<ul class="tareas">
-        ${sinCita.map((c) => `<li><span data-abrir="cita:${esc(c.id)}" tabindex="0"><strong>${esc(nombreCita(c))}</strong><small>Solicitud · ${esc(servCita(c)) || 'Consulta general'} · ${hace(c.creada)}</small></span>
-          <select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}
-        ${sinCaso.map((c) => `<li><span data-abrir="caso:${esc(c.id)}" tabindex="0"><strong>${esc(c.titulo)}</strong><small>Caso sin responsable · ${esc(clienteDe(c).nombre || '')}</small></span>
-          <select data-asig-caso="${esc(c.id)}" aria-label="Asignar el caso ${esc(c.id)}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}</ul>`
-        : '<div class="vacio-caja">Todo está asignado.</div>'}</section>
-      <section class="bloque"><div class="bloque-cab"><h2>Qué tiene cada persona</h2></div>
-        <div class="tabla-envoltura"><table><thead><tr><th>Persona</th><th class="num">Solicitudes en curso</th><th class="num">Casos activos</th><th class="num">Actividades vencidas</th></tr></thead><tbody>
-        ${abogados().map((u) => { const act = db.casos.filter((c) => c.responsable === u.id && c.estado !== 'cerrado'), venc = pendientes(act).filter((a) => a.fecha < dia()).length;
-          return `<tr class="fija"><td><span class="persona-linea"><span class="avatar mini">${iniciales(u.nombre)}</span>${esc(u.nombre)}</span></td>
-          <td class="num">${db.citas.filter((c) => c.asignado === u.id && EN_CURSO.includes(c.estado)).length}</td><td class="num">${act.length}</td><td class="num${venc ? ' rojo' : ''}">${venc}</td></tr>`; }).join('')}
-        </tbody></table></div></section>`;
-    v.onchange = (e) => {
-      const sc = e.target.closest('[data-asig-cita]'), sk = e.target.closest('[data-asig-caso]'), u = e.target.value;
-      if ((!sc && !sk) || !u) return; e.target.disabled = true;
-      if (sc) asignarCita(db.citas.find((x) => x.id === sc.dataset.asigCita), u);
-      else { const c = db.casos.find((x) => x.id === sk.dataset.asigCaso);
-        hacer(`Caso asignado a ${quien(u)}`, () => { c.responsable = u; c.movimientos.push({ fecha: new Date().toISOString(), texto: `Responsable: ${quien(u)}` }); auditar(`Asignó el caso ${c.id} a ${quien(u)}`, 'casos'); }, () => editar('casos', c.uuid, { responsable_id: u })); }
-    };
-  };
-
   // Finanzas
   const fFin = { pestana: 'cartera', tipo: '', q: '' };
   VISTAS.finanzas = (v) => {
@@ -766,7 +741,7 @@
       if (e.target.closest('#finNuevo')) formFinanzas('pago');
       const b = e.target.closest('[data-borrar-fin]'); if (!b) return;
       const f = db.finanzas.find((x) => x.id === b.dataset.borrarFin);
-      if (!f || !confirm(`¿Eliminar este movimiento?\n\n${TIPO_FIN[f.tipo]} · ${f.concepto} · ${cop(f.valor)}\n\nQueda constancia en Actividad, pero el movimiento no se puede recuperar.`)) return;
+      if (!f || !confirm(`¿Eliminar este movimiento?\n\n${TIPO_FIN[f.tipo]} · ${f.concepto} · ${cop(f.valor)}\n\nQueda constancia en Equipo › Últimos cambios, pero el movimiento no se puede recuperar.`)) return;
       hacer('Movimiento eliminado', () => { db.finanzas = db.finanzas.filter((x) => x !== f); auditar(`Eliminó el movimiento ${f.concepto} (${cop(f.valor)})`, 'finanzas'); }, () => borrar('finanzas', f.uuid));
     };
     pintar();
@@ -800,58 +775,112 @@
     f('valor').addEventListener('input', (e) => { const n = e.target.value.replace(/\D/g, '').slice(0, 12); e.target.value = n ? (+n).toLocaleString('es-CO') : ''; });
   }
 
-  // Equipo
+  // Equipo: qué falta asignar, qué tiene cada persona y los últimos cambios
   VISTAS.equipo = (v) => {
     const admins = db.equipo.filter((u) => u.rol === 'admin').length;
     // Nunca uno mismo ni el último administrador: el panel quedaría sin quien lo gestione
     const quitable = (u) => puede('equipo') && u.id !== yo.id && !(u.rol === 'admin' && admins < 2);
-    v.innerHTML = `<div class="personas">${db.equipo.map((u) => `<article class="persona"><span class="avatar">${iniciales(u.nombre)}</span><div><h3>${esc(u.nombre)}</h3><p>${esc(u.correo)}</p>
-      <div class="etiquetas"><span class="rol-${u.rol}">${ROLES[u.rol]}</span>${u.areas.map((a) => `<span>${esc(areaCorta(a))}</span>`).join('')}</div>
-      ${quitable(u) ? `<button type="button" class="btn-quitar" data-quitar-u="${esc(u.id)}">Quitar del equipo</button>` : ''}</div></article>`).join('')}</div>
-      <div class="rejilla" style="margin-top:18px">
+    const sinCita = porTomar(), sinCaso = db.casos.filter((c) => !c.responsable && c.estado !== 'cerrado');
+    const carga = (u) => { const act = db.casos.filter((c) => c.responsable === u.id && c.estado !== 'cerrado'), venc = pendientes(act).filter((a) => a.fecha < dia()).length;
+      return `${plural(db.citas.filter((c) => c.asignado === u.id && EN_CURSO.includes(c.estado)).length, 'solicitud', 'solicitudes')} · ${plural(act.length, 'caso activo', 'casos activos')}${venc ? ` · <span class="rojo">${plural(venc, 'vencida')}</span>` : ''}`; };
+    v.innerHTML = `<section class="bloque"><div class="bloque-cab"><h2>Por asignar</h2><span class="nota-vista">Elija quién lo atiende</span></div>
+      ${sinCita.length || sinCaso.length ? `<ul class="tareas">
+        ${sinCita.map((c) => `<li><span data-abrir="cita:${esc(c.id)}" tabindex="0"><strong>${esc(nombreCita(c))}</strong><small>Solicitud · ${esc(servCita(c)) || 'Consulta general'} · ${hace(c.creada)}</small></span>
+          <select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}
+        ${sinCaso.map((c) => `<li><span data-abrir="caso:${esc(c.id)}" tabindex="0"><strong>${esc(c.titulo)}</strong><small>Caso sin responsable · ${esc(clienteDe(c).nombre || '')}</small></span>
+          <select data-asig-caso="${esc(c.id)}" aria-label="Asignar el caso ${esc(c.id)}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}</ul>`
+        : '<div class="vacio-caja">Todo está asignado.</div>'}</section>
+      <section class="bloque"><div class="bloque-cab"><h2>Personas</h2></div>
+      <div class="personas">${db.equipo.map((u) => `<article class="persona"><span class="avatar">${iniciales(u.nombre)}</span><div><h3>${esc(u.nombre)}</h3><p>${esc(u.correo)}</p>
+        <div class="etiquetas"><span class="rol-${u.rol}">${ROLES[u.rol]}</span>${u.areas.map((a) => `<span>${esc(areaCorta(a))}</span>`).join('')}</div>
+        ${u.rol !== 'asistente' ? `<p class="carga">${carga(u)}</p>` : ''}
+        ${quitable(u) ? `<button type="button" class="btn-quitar" data-quitar-u="${esc(u.id)}">Quitar del equipo</button>` : ''}</div></article>`).join('')}</div></section>
+      <section class="bloque"><div class="bloque-cab"><h2>Últimos cambios</h2><span class="nota-vista">Los anota la base de datos sola; nadie puede borrarlos</span></div>
+        ${db.auditoria.length ? `<ul class="tareas">${db.auditoria.slice(0, 15).map((a) => `<li><span class="avatar mini${a.quienId ? '' : ' sitio'}">${a.quienId ? iniciales(a.quien) : 'SW'}</span><span><strong>${esc(a.quien)}</strong><small>${esc(a.accion)}</small></span><time>${hace(a.fecha)}</time></li>`).join('')}</ul>`
+          : '<div class="vacio-caja">Todavía no hay cambios registrados.</div>'}</section>
+      <div class="rejilla">
         <section class="tarjeta"><header><h2>Añadir a una persona</h2></header>
-          <p class="explica" style="margin-top:0">Las cuentas nuevas se crean en Supabase (Authentication → Users) y luego se les asigna el rol. Pida este paso a quien administra la plataforma.</p></section>
+          <p class="explica" style="margin:0">Las cuentas nuevas se crean en Supabase (Authentication → Users) y luego se les asigna el rol. Pida este paso a quien administra la plataforma.</p></section>
         <section class="tarjeta"><header><h2>Qué puede hacer cada rol</h2></header><ul class="roles">
           <li><strong>Administrador</strong>Todo: asigna, ve finanzas y gestiona el equipo.</li>
           <li><strong>Abogado</strong>Toma solicitudes de la bandeja y lleva sus propios casos.</li>
-          <li><strong>Asistente</strong>Reparte las solicitudes y registra clientes; no ve casos.</li></ul></section>
+          <li><strong>Asistente</strong>Reparte las solicitudes, registra clientes y publica artículos; no ve casos.</li></ul></section>
       </div>`;
-    $('.personas', v).addEventListener('click', (e) => {
+    v.onchange = (e) => {
+      const sc = e.target.closest('[data-asig-cita]'), sk = e.target.closest('[data-asig-caso]'), u = e.target.value;
+      if ((!sc && !sk) || !u) return; e.target.disabled = true;
+      if (sc) asignarCita(db.citas.find((x) => x.id === sc.dataset.asigCita), u);
+      else { const c = db.casos.find((x) => x.id === sk.dataset.asigCaso);
+        hacer(`Caso asignado a ${quien(u)}`, null, () => editar('casos', c.uuid, { responsable_id: u })); }
+    };
+    v.onclick = (e) => {
       const b = e.target.closest('[data-quitar-u]'); if (!b) return;
       const u = db.equipo.find((x) => x.id === b.dataset.quitarU); if (!u || !quitable(u)) return;
-      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes, citas y casos se conservan; reasígnelos desde Supervisar.\n\nSu cuenta no se borra: se desactiva y se puede reactivar desde Supabase.`)) return;
+      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes y casos se conservan; reasígnelos desde cada ficha.\n\nSu cuenta no se borra: se desactiva y se puede reactivar desde Supabase.`)) return;
       b.disabled = true;
-      hacer(`${u.nombre} ya no tiene acceso al panel`,
-        () => { db.equipo = db.equipo.filter((x) => x.id !== u.id); auditar(`Quitó a ${u.nombre} del equipo`, 'perfiles'); },
-        () => editar('perfiles', u.id, { activo: false }));
-    });
+      hacer(`${u.nombre} ya no tiene acceso al panel`, null, () => editar('perfiles', u.id, { activo: false }));
+    };
   };
 
-  // Actividad: lo que se hace en el panel, agrupado por día
-  const fAct = { quien: '', tabla: '', q: '' };
-  VISTAS.actividad = (v) => {
-    const personas = [...new Map(db.auditoria.map((a) => [a.quienId || a.quien, a.quien])).entries()];
-    const tablas = [...new Set(db.auditoria.map((a) => a.tabla).filter(Boolean))];
-    const NOMBRE_T = { citas: 'Solicitudes', casos: 'Casos', clientes: 'Clientes', finanzas: 'Finanzas', perfiles: 'Equipo' };
-    v.innerHTML = `<div class="herramientas"><span class="campo-buscar">${ico('buscar')}<input type="search" id="aq" placeholder="Buscar en la actividad" value="${esc(fAct.q)}" aria-label="Buscar en la actividad"></span>
-      <select id="aQuien" aria-label="Persona"><option value="">Todas las personas</option>${personas.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select>
-      <select id="aTabla" aria-label="Módulo"><option value="">Todos los módulos</option>${tablas.map((t) => `<option value="${esc(t)}">${esc(NOMBRE_T[t] || t)}</option>`).join('')}</select></div>
-      <p class="resultado">Lo escribe automáticamente la base de datos; nadie puede editarlo ni borrarlo. Se muestran los 300 registros más recientes.</p>
-      <div id="aCuerpo"></div>`;
-    $('#aQuien').value = fAct.quien; $('#aTabla').value = fAct.tabla;
-    const pintar = () => {
-      const q = fAct.q.toLowerCase();
-      const lista = db.auditoria.filter((a) => (!fAct.quien || (a.quienId || a.quien) === fAct.quien) && (!fAct.tabla || a.tabla === fAct.tabla) && (!q || (a.accion + ' ' + a.quien).toLowerCase().includes(q)));
-      const dias = {}; lista.forEach((a) => { const d = new Date(a.fecha); const k = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); (dias[k] = dias[k] || []).push(a); });
-      $('#aCuerpo').innerHTML = Object.keys(dias).length ? Object.entries(dias).map(([d, xs]) => `<section class="dia-actividad"><h3>${d === dia() ? 'Hoy' : d === dia(-1) ? 'Ayer' : fdia(d)}</h3><ol>
-        ${xs.map((a) => `<li><time>${hora(a.fecha)}</time><span class="avatar mini${a.quienId ? '' : ' sitio'}">${a.quienId ? iniciales(a.quien) : 'SW'}</span><span><strong>${esc(a.quien)}</strong> · ${esc(a.accion)}</span></li>`).join('')}</ol></section>`).join('')
-        : `<section class="tarjeta">${vacio('Sin actividad con estos filtros.')}</section>`;
-    };
-    $('#aq').addEventListener('input', (e) => { fAct.q = e.target.value; pintar(); });
-    $('#aQuien').addEventListener('change', (e) => { fAct.quien = e.target.value; pintar(); });
-    $('#aTabla').addEventListener('change', (e) => { fAct.tabla = e.target.value; pintar(); });
-    pintar();
+  // ===== Artículos: se escriben aquí y salen en la sección Conocimiento del sitio =====
+  const TEMAS_ART = [...L.areas.map((a) => a.corto), 'General'];
+  const temaDe = (a) => (db.categorias.find((c) => c.id === a.categoria_id) || {}).nombre || 'General';
+  const aSlug = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70);
+  const chipArt = (a) => `<b class="chip ${a.publicado ? 'art-pub' : 'art-borrador'}">${a.publicado ? 'En el sitio' : 'Borrador'}</b>`;
+
+  VISTAS.articulos = (v) => {
+    const arts = db.articulos, pub = arts.filter((a) => a.publicado).length;
+    v.innerHTML = `<div class="stats">${stat(pub, 'Publicados en el sitio', 'articulos')}${stat(arts.length - pub, 'Borradores sin publicar', 'contenido')}</div>
+      <section class="bloque"><div class="bloque-cab"><h2>Sus artículos</h2><button class="btn btn-oro" id="aNuevo">${ico('mas')}Escribir artículo</button></div>
+      ${arts.length ? `<ul class="tareas">${arts.map((a) => `<li><span data-abrir="articulo:${esc(a.id)}" tabindex="0"><strong>${esc(a.titulo)}</strong><small>${esc(temaDe(a))} · ${a.publicado ? 'publicado el ' + fd(a.publicado_en || a.actualizado) : 'editado ' + hace(a.actualizado)}</small></span>${chipArt(a)}</li>`).join('')}</ul>`
+        : `<div class="vacio-caja">Aún no hay artículos. Pulse <strong>Escribir artículo</strong>, escriba el título y el texto, y con un clic queda publicado en el sitio.<br>Mientras no publique ninguno, el sitio sigue mostrando los temas que tiene hoy.</div>`}</section>`;
+    v.onclick = (e) => { if (e.target.closest('#aNuevo')) detalleArticulo(null); };
   };
+
+  function detalleArticulo(id) {
+    const a = id ? db.articulos.find((x) => x.id === id) : null; if (id && !a) return;
+    const tema = a ? temaDe(a) : '';
+    abrir(`<section class="hero"><div class="hero-top"><p class="hero-eyebrow">${a ? (a.publicado ? 'Publicado en el sitio' : 'Borrador · solo lo ve el equipo') : 'Artículo nuevo'}</p>${a ? chipArt(a) : ''}</div>
+        <h2>${a ? esc(a.titulo) : 'Escribir artículo'}</h2>
+        <p class="hero-meta">${a && a.publicado ? 'Lo que cambie aquí se ve en el sitio en cuanto pulse «Guardar cambios».' : 'Escriba el título y el texto. Cuando esté listo, pulse «Publicar en el sitio».'}</p></section>
+      <form class="ficha-principal form-grid" id="artForm" novalidate>
+        <label class="ancho">Título<input id="arTit" required minlength="5" maxlength="160" value="${esc(a ? a.titulo : '')}" placeholder="Ej.: ¿Qué hacer si no le pagan la liquidación?"></label>
+        <label>Tema<select id="arTema">${TEMAS_ART.map((t) => `<option ${t === tema ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+        <label class="ancho">Resumen <span class="tenue">(una o dos frases que invitan a leerlo)</span><textarea id="arRes" rows="2" maxlength="300">${esc(a ? a.resumen : '')}</textarea></label>
+        <label class="ancho">Texto del artículo <span class="tenue">(deje una línea en blanco entre párrafos)</span><textarea id="arTxt" rows="16" required minlength="20">${esc(a ? a.contenido : '')}</textarea></label>
+        <div class="ancho botonera">${a && a.publicado ? B('data-guardar="publicar"', ico('check') + 'Guardar cambios') + B('data-guardar="ocultar"', 'Quitar del sitio', 'btn-borde')
+          : B('data-guardar="publicar"', ico('check') + 'Publicar en el sitio') + B('data-guardar="borrador"', 'Guardar sin publicar', 'btn-borde')}
+          ${a ? B('data-borrar-art', 'Eliminar', 'btn-borde btn-peligro') : ''}${a && a.publicado ? '<a class="btn btn-borde" href="../#conocimiento" target="_blank" rel="noopener">Ver en el sitio</a>' : ''}</div>
+      </form>`);
+    const form = $('#artForm'), botones = () => $$('[data-guardar], [data-borrar-art]', form);
+    $('#vista').onclick = (e) => {
+      const g = e.target.closest('[data-guardar]');
+      if (g) {
+        // reportValidity muestra el aviso del navegador en el campo que falta
+        if (!form.reportValidity()) return;
+        botones().forEach((b) => (b.disabled = true));
+        guardarArticulo(a, g.dataset.guardar, () => botones().forEach((b) => (b.disabled = false)));
+        return;
+      }
+      if (e.target.closest('[data-borrar-art]')) dialogo(esc(a.titulo), '¿Eliminar este artículo?', '<p class="explica">Se borra del panel y del sitio, y no se puede recuperar. Si solo quiere ocultarlo, use «Quitar del sitio».</p>', 'Sí, eliminar',
+        () => hacer('Artículo eliminado', null, () => borrar('articulos', a.id)));
+    };
+  }
+
+  function guardarArticulo(a, modo, alFallar) {
+    const titulo = $('#arTit').value.trim(), tema = $('#arTema').value;
+    const fila = { titulo, resumen: $('#arRes').value.trim(), contenido: $('#arTxt').value.trim(), publicado: modo === 'publicar' };
+    if (modo === 'publicar' && !(a && a.publicado_en)) fila.publicado_en = new Date().toISOString();
+    const msj = modo === 'publicar' ? (a && a.publicado ? 'Cambios guardados: ya se ven en el sitio' : 'Publicado: ya aparece en el sitio') : modo === 'ocultar' ? 'Quitado del sitio: queda como borrador' : 'Guardado sin publicar';
+    hacer(msj, null, async () => {
+      let cat = db.categorias.find((c) => c.nombre === tema);
+      if (!cat) [cat] = await crear('categorias_articulo', { nombre: tema, slug: aSlug(tema) });
+      fila.categoria_id = cat.id;
+      if (a) { await editar('articulos', a.id, fila); return a.id; }
+      const [n] = await crear('articulos', Object.assign({ slug: `${aSlug(titulo) || 'articulo'}-${Date.now().toString(36)}`, autor_id: yo.id }, fila));
+      return n.id;
+    }, (nid) => (nid ? detalleArticulo(nid) : alFallar()));
+  }
 
   /* ===== Arranque ===== */
   function pintarYo() { $('#yoNombre').textContent = yo.nombre; $('#yoRol').textContent = ROLES[yo.rol]; $('#yoIni').textContent = iniciales(yo.nombre); }

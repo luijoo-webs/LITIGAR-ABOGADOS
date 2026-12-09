@@ -412,6 +412,30 @@ td.rojo { color: var(--peligro); font-weight: 600; }
 .bloque-cab h2 { font-size: 1.15rem; }
 .modal { border-radius: 18px; }
 
+/* Artículos */
+.art-pub { --c: var(--ok); } .art-borrador { --c: var(--alerta); }
+#arTxt { min-height: 320px; line-height: 1.6; }
+.form-grid .tenue { font-weight: 400; }
+.btn-peligro { color: var(--peligro); }
+.btn-peligro:hover { border-color: #F0CFCB; background: #FDF4F3; }
+.carga { margin: 10px 0 0 !important; font-size: .8rem; color: var(--gris); }
+
+/* Que ningún texto se salga de su recuadro */
+.barra { flex-wrap: wrap; }
+.barra-titulo { flex: 1 1 260px; }
+.stat > div, .q, .activo > div, .hero-top > p, .bloque-cab > *, .persona > div, .tareas li > span, .tarjeta { min-width: 0; }
+.stat b, .stat span, .q h3, .q-msg, .tareas strong, .tareas small, .activo h2, .activo-meta, .hero h2, .hero-meta, .hero-eyebrow, .persona h3, .bloque-cab h2, .det-texto, .chip-serv, .roles, .explica, .vacio-caja, .barra h1, .barra p { overflow-wrap: break-word; }
+.q { grid-template-columns: minmax(0, 1fr); }
+.q > *, .q-msg, .q h3, .det-texto, .tareas strong, .tareas small, .hero h2, .activo h2, .persona h3, .persona p, .datos dd { min-width: 0; overflow-wrap: anywhere; }
+.stat b { font-size: clamp(1.2rem, .9rem + 1.2vw, 1.7rem); }
+.btn { max-width: 100%; }
+.tareas li { flex-wrap: wrap; }
+.tareas li > span:not(.avatar) { flex: 1 1 200px; }
+.tareas li > .avatar { flex: none; }
+.tareas select { min-width: 0; }
+.modal-acciones { flex-wrap: wrap; }
+.det-texto { white-space: pre-line; }
+
 @media (max-width: 1100px) {
   .ficha-cuerpo { grid-template-columns: 1fr; }
   .rejilla { grid-template-columns: 1fr; }
@@ -444,5 +468,6 @@ td.rojo { color: var(--peligro); font-weight: 600; }
   .pasos span { font-size: .68rem; }
   .modal-fila { grid-template-columns: 1fr; }
   .activo .btn-grande { width: 100%; }
+  .btn { white-space: normal; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

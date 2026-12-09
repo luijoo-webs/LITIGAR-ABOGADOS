@@ -250,13 +250,15 @@
   const perfil = $('#perfil');
   perfil.addEventListener('click', (e) => { if (e.target === perfil || e.target.closest('[data-cerrar-perfil]')) perfil.close(); });
 
-  /* ===== Artículos ===== */
-  const cats = ['Todos', ...new Set(L.articulos.map((a) => a.cat))];
+  /* ===== Artículos: los publicados desde el panel; mientras no haya ninguno, los temas de datos.js ===== */
+  let arts = L.articulos;
   const filtros = $('#filtros');
-  filtros.innerHTML = cats.map((x, i) => `<button class="pestana" aria-pressed="${i === 0}" data-cat="${esc(x)}">${esc(x)}</button>`).join('');
+  function pintarFiltros() {
+    filtros.innerHTML = ['Todos', ...new Set(arts.map((a) => a.cat))].map((x, i) => `<button class="pestana" aria-pressed="${i === 0}" data-cat="${esc(x)}">${esc(x)}</button>`).join('');
+  }
   function articulos(cat) {
-    const arts = L.articulos.filter((a) => cat === 'Todos' || a.cat === cat).sort((a, b) => b.fecha.localeCompare(a.fecha));
-    $('#articulos').innerHTML = arts.length ? arts.map((a) => `<li><button class="articulo" data-art="${esc(a.titulo)}">
+    const lista = arts.filter((a) => cat === 'Todos' || a.cat === cat).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    $('#articulos').innerHTML = lista.length ? lista.map((a) => `<li><button class="articulo" data-art="${esc(a.titulo)}">
       <span class="fecha">${fecha(a.fecha)}</span><span class="cat">${esc(a.cat)}</span><span class="tit">${esc(a.titulo)}</span>${flecha}</button></li>`).join('')
       : '<li class="vacio">No hay artículos en esta categoría.</li>';
   }
@@ -265,12 +267,24 @@
     $$('.pestana', filtros).forEach((x) => x.setAttribute('aria-pressed', x === b));
     articulos(b.dataset.cat);
   });
-  articulos('Todos');
+  pintarFiltros(); articulos('Todos');
+  if (C.supabaseUrl && C.supabaseKey) {
+    // RLS solo entrega a los visitantes los artículos publicados
+    fetch(`${C.supabaseUrl}/rest/v1/articulos?select=titulo,resumen,contenido,publicado_en,actualizado,categorias_articulo(nombre)&publicado=is.true&order=publicado_en.desc`,
+      { headers: { apikey: C.supabaseKey, Authorization: `Bearer ${C.supabaseKey}` } })
+      .then((r) => (r.ok ? r.json() : [])).then((xs) => {
+        if (!Array.isArray(xs) || !xs.length) return;
+        arts = xs.map((a) => { const d = new Date(a.publicado_en || a.actualizado);
+          return { titulo: a.titulo, resumen: a.resumen, contenido: a.contenido, cat: (a.categorias_articulo || {}).nombre || 'General',
+            fecha: new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), min: Math.max(1, Math.round(String(a.contenido || '').split(/\s+/).length / 200)) }; });
+        pintarFiltros(); articulos('Todos');
+      }).catch(() => {});
+  }
   $('#articulos').addEventListener('click', (e) => {
     const b = e.target.closest('[data-art]'); if (!b) return;
-    const art = L.articulos.find((x) => x.titulo === b.dataset.art);
+    const art = arts.find((x) => x.titulo === b.dataset.art);
     const area = L.areas.find((x) => x.corto.toLowerCase().startsWith(art.cat.toLowerCase().slice(0, 5)));
-    abrirCajon(`<p class="eyebrow">${esc(art.cat)} · ${fecha(art.fecha)} · ${art.min} min</p><h2 id="cajonTitulo">${esc(art.titulo)}</h2><p>${esc(art.resumen)}</p>
+    abrirCajon(`<p class="eyebrow">${esc(art.cat)} · ${fecha(art.fecha)} · ${art.min} min</p><h2 id="cajonTitulo">${esc(art.titulo)}</h2>${art.resumen ? `<p><strong>${esc(art.resumen)}</strong></p>` : ''}${String(art.contenido || '').split(/\n\s*\n/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}
       ${area ? `<button type="button" class="btn btn-tinta" data-servicio="${esc(llave(area.id, 'Asesoría general en ' + area.corto.toLowerCase()))}"><span class="mas" aria-hidden="true">+</span> Añadir asesoría en ${esc(area.corto.toLowerCase())}</button>` : ''}`, 'articulo');
     pintarCarrito();
     setTimeout(() => $('.cerrar', cajon).focus(), 50);
