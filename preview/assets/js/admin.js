@@ -546,6 +546,8 @@
       else if (c.estado === 'cancelada') acciones = B('data-acc="reabrir"', 'Reabrir solicitud', 'btn-blanco');
       if (EN_CURSO.includes(c.estado)) acciones += `<button type="button" class="enlace-claro" data-acc="soltar">Devolver a la bandeja</button>`;
     }
+    // Solo se borran las que no terminaron en caso (spam, pruebas, quien no contrató)
+    if (!c.caso && (puede('asignar') || mia)) acciones += `<button type="button" class="enlace-claro" data-acc="borrar">Eliminar solicitud</button>`;
     if (c.caso && puede('casos') && db.casos.some((k) => k.id === c.caso)) acciones += B(`data-abrir="caso:${esc(c.caso)}"`, `Ver el caso ${esc(c.caso)} ${ico('flecha')}`, 'btn-blanco');
     const cuando = c.estado === 'confirmada' && c.fecha_confirmada ? `Cita el ${fdia(c.fecha_confirmada)} a las ${hora(c.fecha_confirmada)}` : '';
     const actualP = c.caso ? 'caso' : ABIERTAS.includes(c.estado) ? 'pendiente' : c.estado;
@@ -583,6 +585,8 @@
       if (acc === 'soltar') dialogo(sub, '¿Devolver a la bandeja?', '<p class="explica">Otra persona del equipo podrá tomarla.</p>', 'Devolver',
         () => hacer('Solicitud devuelta a la bandeja', () => { c.asignado = null; auditar(`Devolvió la solicitud ${c.id} a la bandeja`, 'citas'); }, () => rpc('soltar_cita', { p_cita: c.uuid }), tras));
       if (acc === 'caso') abrirCasoDesde(c);
+      if (acc === 'borrar') dialogo(sub, '¿Eliminar esta solicitud?', '<p class="explica">Se borra del panel para siempre: datos de contacto, mensaje y notas. Úselo para pruebas, mensajes basura o personas que no siguieron. No se puede deshacer.</p>', 'Sí, eliminar',
+        () => hacer('Solicitud eliminada', null, () => borrar('citas', c.uuid)));
     };
     $('#ctNotasForm').addEventListener('submit', (e) => { e.preventDefault(); cambiar('Nota guardada', { notas: $('#ctNotas').value.trim() }, `Actualizó las notas de ${c.id}`); });
     const as = $('#ctAsig'); if (as) as.addEventListener('change', () => asignarCita(c, as.value || null, tras));
