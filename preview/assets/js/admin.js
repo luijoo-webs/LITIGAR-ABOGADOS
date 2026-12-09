@@ -33,9 +33,9 @@
 
   // Permisos por rol (mismo criterio que las políticas RLS de la base de datos).
   const PERMISOS = {
-    admin: ['tareas', 'solicitudes', 'casos', 'clientes', 'articulos', 'finanzas', 'equipo', 'asignar', 'tomar', 'convertir', 'crear'],
-    asistente: ['tareas', 'solicitudes', 'clientes', 'articulos', 'asignar', 'convertir'],
-    abogado: ['tareas', 'solicitudes', 'casos', 'clientes', 'tomar', 'convertir'],
+    admin: ['tareas', 'agenda', 'solicitudes', 'casos', 'clientes', 'articulos', 'finanzas', 'equipo', 'asignar', 'tomar', 'convertir', 'crear'],
+    asistente: ['tareas', 'agenda', 'solicitudes', 'clientes', 'articulos', 'asignar', 'convertir'],
+    abogado: ['tareas', 'agenda', 'solicitudes', 'casos', 'clientes', 'tomar', 'convertir'],
   };
   const inicio = () => 'solicitudes';
   const saludo = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
@@ -159,13 +159,16 @@
     // Si una tabla aún no existe (migración sin aplicar) el resto del panel sigue funcionando.
     const [perf, pesp, clis, casos, tar, movs, citas, fin = []] = await Promise.all(rutas.map((r) =>
       api(r).catch((e) => { if (r.startsWith('finanzas')) { sinFinanzas = true; return []; } if (r.startsWith('tareas')) { sinTareas = true; return []; } throw e; })));
+    // La agenda es opcional: si su migración no se ha aplicado, el resto del panel funciona igual
+    const ag = await api('agenda?select=*&order=inicio').catch(() => null);
     const [arts, cats] = puede('articulos') ? await Promise.all([api('articulos?select=*&order=actualizado.desc'), api('categorias_articulo?select=*')]) : [[], []];
     const equipo = perf.map((p) => ({ id: p.id, nombre: p.nombre || p.correo, correo: p.correo, rol: p.rol,
       areas: pesp.filter((x) => x.perfil_id === p.id).map((x) => x.especialidad_id) }));
     const codCli = Object.fromEntries(clis.map((c) => [c.id, c.codigo]));
     const codCaso = Object.fromEntries(casos.map((c) => [c.id, c.codigo]));
     db = {
-      equipo, sinFinanzas, sinTareas, articulos: arts, categorias: cats,
+      equipo, sinFinanzas, sinTareas, articulos: arts, categorias: cats, sinAgenda: !ag,
+      agenda: (ag || []).map((a) => Object.assign({}, a, { caso: a.caso_id ? codCaso[a.caso_id] || null : null })),
       clientes: clis.map((c) => ({ id: c.codigo, uuid: c.id, nombre: c.nombre, tipo: c.tipo, documento: c.documento || '', telefono: c.telefono || '',
         correo: c.correo || '', ciudad: c.ciudad || '', desde: c.creado, observaciones: c.observaciones || '' })),
       casos: casos.map((c) => ({ id: c.codigo, uuid: c.id, cliente: codCli[c.cliente_id], responsable: c.responsable_id, area: c.especialidad_id,
@@ -193,6 +196,7 @@
   const MODULOS = [
     ['solicitudes', 'Solicitudes', 'Personas que pidieron una cita desde el sitio web'],
     ['tareas', 'Tareas', 'Su día: avisos, la semana y lo que hay pendiente'],
+    ['agenda', 'Agenda', 'Citas, audiencias y reuniones del equipo, con su hora y duración'],
     ['casos', 'Casos', 'Los procesos de la firma y lo que falta hacer en cada uno'],
     ['clientes', 'Clientes', 'Datos de las personas y empresas que representa la firma'],
     ['articulos', 'Artículos', 'Lo que se publica en la sección Conocimiento del sitio web'],
@@ -410,7 +414,7 @@
     const nueva = !t.id;
     const d = dialogo(nueva ? 'Tareas' : 'Tarea', nueva ? 'Nueva tarea' : 'Editar tarea', `
       <label class="campo">¿Qué hay que hacer?<input name="tit" required minlength="2" maxlength="200" value="${esc(t.titulo || '')}" placeholder="Ej.: Llamar al juzgado, comprar papelería"></label>
-      <label class="campo">Detalle <span class="tenue">(opcional)</span><textarea name="det" rows="3" maxlength="2000">${esc(t.detalle || '')}</textarea></label>
+      <label class="campo"><span>Detalle <span class="tenue">(opcional)</span></span><textarea name="det" rows="3" maxlength="2000">${esc(t.detalle || '')}</textarea></label>
       <div class="modal-fila"><label class="campo">Para<select name="para">${opcPara(nueva ? t.asignado ?? yo.id : t.asignado)}</select></label>
         <label class="campo">Para cuándo<input type="date" name="vence" value="${esc(t.vence || '')}"></label></div>
       <label class="campo">Sobre<select name="sobre">${opcSobre(t.caso ? 'caso:' + t.caso : t.tipo || 'oficina')}</select></label>
@@ -943,6 +947,138 @@
       hacer('Ya no tiene acceso al panel', null, () => editar('perfiles', u.id, { activo: false }));
     };
   };
+
+  // ===== Agenda: calendario del equipo (como Google Calendar) con un formulario corto =====
+  const TIPOS_AG = { cita: 'Cita', audiencia: 'Audiencia', reunion: 'Reunión', otro: 'Otro' };
+  const MODOS_AG = { presencial: 'Presencial', videollamada: 'Videollamada', llamada: 'Llamada' };
+  const DURACIONES = [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 h'], [90, '1 h 30'], [120, '2 h'], [180, '3 h']];
+  const H0 = 7, H1 = 20, ALTO = 52; // horas visibles y píxeles por hora
+  let agVista = innerWidth < 760 ? 'dia' : 'semana', agFecha = dia(), agPersona = '';
+  const sumaDias = (f, n) => { const d = fecha(f); d.setDate(d.getDate() + n); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const lunes = (f) => sumaDias(f, -((fecha(f).getDay() + 6) % 7));
+  const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+  const hora12 = (min) => { const h = Math.floor(min / 60), m = min % 60; return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
+  const minDelDia = (iso) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
+  // Eventos de un día: los de la agenda más las solicitudes con cita confirmada
+  function eventosDia(f) {
+    const xs = db.agenda.filter((a) => diaLocal(a.inicio) === f).map((a) => ({ id: a.id, ini: minDelDia(a.inicio), min: a.minutos, titulo: a.titulo,
+      sub: a.con_quien, tipo: a.tipo, para: a.para, src: a }));
+    db.citas.filter((c) => c.estado === 'confirmada' && c.fecha_confirmada && diaLocal(c.fecha_confirmada) === f).forEach((c) =>
+      xs.push({ id: c.id, ini: minDelDia(c.fecha_confirmada), min: 60, titulo: nombreCita(c), sub: 'Solicitud ' + c.id, tipo: 'solicitud', para: c.asignado, cita: c }));
+    return xs.filter((e) => !agPersona || e.para === agPersona).sort((a, b) => a.ini - b.ini || b.min - a.min);
+  }
+  // Reparte en columnas los eventos que se cruzan, como hace Google Calendar
+  function columnas(xs) {
+    const grupos = []; let g = [], fin = -1;
+    xs.forEach((e) => { if (e.ini >= fin && g.length) { grupos.push(g); g = []; } g.push(e); fin = Math.max(fin, e.ini + e.min); });
+    if (g.length) grupos.push(g);
+    grupos.forEach((gr) => { const cols = []; gr.forEach((e) => { let i = cols.findIndex((f) => f <= e.ini); if (i < 0) { i = cols.length; cols.push(0); } cols[i] = e.ini + e.min; e.col = i; });
+      gr.forEach((e) => { e.cols = cols.length; }); });
+    return xs;
+  }
+  const evento = (e) => {
+    const top = Math.max(0, (e.ini - H0 * 60) / 60 * ALTO), alto = Math.max(22, e.min / 60 * ALTO - 3), corto = e.min < 45;
+    const abre = e.cita ? `data-abrir="cita:${esc(e.id)}"` : `data-ag="${esc(e.id)}"`;
+    return `<button type="button" class="ev ev-${e.tipo}${corto ? ' corto' : ''}" ${abre} style="top:${top}px;height:${alto}px;left:calc(${(e.col / e.cols) * 100}% + 2px);width:calc(${100 / e.cols}% - 4px)"
+      title="${esc(e.titulo)} · ${hora12(e.ini)} – ${hora12(e.ini + e.min)}"><b>${esc(e.titulo)}</b><span>${hora12(e.ini)}${corto ? '' : ' – ' + hora12(e.ini + e.min)}${e.sub && !corto ? ' · ' + esc(e.sub) : ''}</span>
+      ${!agPersona && e.para && db.equipo.length > 1 && !corto ? `<i class="ev-quien">${esc(iniciales(quien(e.para)))}</i>` : ''}</button>`;
+  };
+
+  VISTAS.agenda = (v) => {
+    if (db.sinAgenda) { v.innerHTML = '<p class="aviso oro">La agenda necesita la migración <code>20261209000002_agenda.sql</code> en Supabase. Cuando se aplique, aparecerá aquí.</p>'; return; }
+    const dias = agVista === 'dia' ? [agFecha] : agVista === 'semana' ? [0, 1, 2, 3, 4, 5, 6].map((n) => sumaDias(lunes(agFecha), n)) : null;
+    const mes = fecha(agFecha).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+    const titulo = agVista === 'dia' ? fdia(agFecha) : agVista === 'semana'
+      ? `${fecha(dias[0]).getDate()} – ${fecha(dias[6]).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} · ${fecha(dias[6]).getFullYear()}` : mes;
+    const hoyN = db.agenda.filter((a) => diaLocal(a.inicio) === dia()).length + db.citas.filter((c) => c.estado === 'confirmada' && c.fecha_confirmada && diaLocal(c.fecha_confirmada) === dia()).length;
+    const prox = [...db.agenda.map((a) => ({ t: a.inicio, n: a.titulo, id: a.id })), ...db.citas.filter((c) => c.estado === 'confirmada' && c.fecha_confirmada).map((c) => ({ t: c.fecha_confirmada, n: nombreCita(c), cita: c.id }))]
+      .filter((x) => new Date(x.t) > new Date()).sort((a, b) => a.t.localeCompare(b.t))[0];
+    let cuerpo;
+    if (dias) {
+      const ahora = new Date(), minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+      const horas = Array.from({ length: H1 - H0 }, (_, i) => H0 + i);
+      cuerpo = `<div class="cal" style="--cols:${dias.length};--alto:${ALTO}px">
+        <div class="cal-cab"><span></span>${dias.map((f) => `<button type="button" class="cal-dia${f === dia() ? ' hoy' : ''}" data-ag-dia="${f}"><small>${fecha(f).toLocaleDateString('es-CO', { weekday: 'short' })}</small><b>${fecha(f).getDate()}</b></button>`).join('')}</div>
+        <div class="cal-cuerpo"><div class="cal-horas">${horas.map((h) => `<span>${hora12(h * 60)}</span>`).join('')}</div>
+          ${dias.map((f) => `<div class="cal-col${f === dia() ? ' hoy' : ''}" data-ag-col="${f}" style="height:${(H1 - H0) * ALTO}px">
+            ${columnas(eventosDia(f)).map(evento).join('')}
+            ${f === dia() && minAhora >= H0 * 60 && minAhora < H1 * 60 ? `<i class="cal-ahora" style="top:${(minAhora - H0 * 60) / 60 * ALTO}px"></i>` : ''}</div>`).join('')}</div></div>`;
+    } else {
+      const ini = lunes(sumaDias(agFecha, 1 - fecha(agFecha).getDate())), m = fecha(agFecha).getMonth();
+      cuerpo = `<div class="mes"><div class="mes-cab">${['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map((d) => `<span>${d}</span>`).join('')}</div><div class="mes-grid">${Array.from({ length: 42 }, (_, i) => {
+        const f = sumaDias(ini, i), xs = eventosDia(f);
+        return `<button type="button" class="mes-dia${fecha(f).getMonth() !== m ? ' fuera' : ''}${f === dia() ? ' hoy' : ''}" data-ag-dia="${f}"><b>${fecha(f).getDate()}</b>
+          ${xs.slice(0, 3).map((e) => `<span class="mes-ev ev-${e.tipo}">${hora12(e.ini)} ${esc(e.titulo)}</span>`).join('')}${xs.length > 3 ? `<span class="mes-mas">+${xs.length - 3} más</span>` : ''}</button>`; }).join('')}</div></div>`;
+    }
+    v.innerHTML = `<div class="ag-barra">
+        <div class="ag-nav"><button type="button" class="btn btn-borde btn-sm" data-ag-mover="0">Hoy</button>
+          <button type="button" class="ag-flecha" data-ag-mover="-1" aria-label="Anterior">‹</button><button type="button" class="ag-flecha" data-ag-mover="1" aria-label="Siguiente">›</button>
+          <h2>${titulo}</h2></div>
+        <div class="ag-der"><div class="segmento" role="tablist" aria-label="Vista">${[['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']].map(([k, t]) => `<button type="button" role="tab" data-ag-vista="${k}" aria-selected="${agVista === k}" aria-pressed="${agVista === k}">${t}</button>`).join('')}</div>
+          ${db.equipo.length > 1 ? `<select id="agPersona" aria-label="Agenda de quién"><option value="">Todo el equipo</option>${db.equipo.map((u) => `<option value="${esc(u.id)}" ${u.id === agPersona ? 'selected' : ''}>${u.id === yo.id ? 'Solo la mía' : esc(u.nombre)}</option>`).join('')}</select>` : ''}
+          <button type="button" class="btn btn-oro" id="agNueva">${ico('mas')}Nueva cita</button></div></div>
+      <p class="ag-resumen">${hoyN ? `Hoy hay <b>${plural(hoyN, 'cita')}</b>.` : 'Hoy no hay citas.'} ${prox ? `La próxima: <b>${esc(prox.n)}</b>, ${fdia(prox.t)} a las ${hora(prox.t)}` : ''} <span class="tenue">Toque una hora libre para agendar ahí.</span></p>
+      ${cuerpo}
+      <p class="ag-leyenda">${Object.entries(TIPOS_AG).map(([k, t]) => `<span class="ev-${k}">${t}</span>`).join('')}<span class="ev-solicitud">Solicitud confirmada</span></p>`;
+    const cuerpoCal = $('.cal-cuerpo', v); if (cuerpoCal && !VISTAS.agenda.scrolled) { cuerpoCal.scrollTop = Math.max(0, ((new Date().getHours() - 1 - H0) * ALTO)); }
+    v.onchange = (e) => { if (e.target.id === 'agPersona') { agPersona = e.target.value; pintarVista(); } };
+    v.onclick = (e) => {
+      const t = e.target;
+      const mv = t.closest('[data-ag-mover]'); if (mv) { const n = +mv.dataset.agMover;
+        agFecha = n === 0 ? dia() : agVista === 'mes' ? (() => { const d = fecha(agFecha); d.setDate(1); d.setMonth(d.getMonth() + n); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })()
+          : sumaDias(agFecha, n * (agVista === 'dia' ? 1 : 7)); pintarVista(); return; }
+      const vs = t.closest('[data-ag-vista]'); if (vs) { agVista = vs.dataset.agVista; pintarVista(); return; }
+      const dd = t.closest('[data-ag-dia]'); if (dd && !t.closest('[data-ag]')) { agFecha = dd.dataset.agDia; agVista = 'dia'; pintarVista(); return; }
+      if (t.closest('#agNueva')) { formAgenda({ fecha: agVista === 'mes' || agFecha < dia() ? dia() : agFecha }); return; }
+      const ev = t.closest('[data-ag]'); if (ev) { formAgenda(db.agenda.find((a) => a.id === ev.dataset.ag)); return; }
+      const col = t.closest('[data-ag-col]');
+      if (col && t === col) { const y = e.clientY - col.getBoundingClientRect().top, min = H0 * 60 + Math.floor((y / ALTO) * 2) * 30;
+        formAgenda({ fecha: col.dataset.agCol, ini: min }); }
+    };
+  };
+
+  // Formulario corto, como el de una barbería: qué, con quién, día, hora y cuánto dura
+  function formAgenda(a) {
+    const nueva = !a.id, ini = nueva ? a.ini ?? Math.min(H1 * 60 - 60, Math.max(H0 * 60, Math.ceil((new Date().getHours() * 60 + new Date().getMinutes()) / 30) * 30 + 30)) : minDelDia(a.inicio);
+    const f0 = nueva ? a.fecha : diaLocal(a.inicio), dur = nueva ? 60 : a.minutos;
+    const puedeBorrar = !nueva && (yo.rol === 'admin' || a.creado_por === yo.id || a.para === yo.id);
+    const misCasos = db.casos.filter((c) => c.estado !== 'cerrado' && (yo.rol === 'admin' || c.responsable === yo.id));
+    const d = dialogo('Agenda', nueva ? 'Nueva cita' : 'Editar cita', `
+      <div class="ag-tipos" role="radiogroup" aria-label="Tipo">${Object.entries(TIPOS_AG).map(([k, t]) => `<label class="ag-tipo ev-${k}"><input type="radio" name="tipo" value="${k}" ${k === (a.tipo || 'cita') ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
+      <label class="campo">¿Qué es?<input name="tit" required minlength="2" maxlength="160" value="${esc(a.titulo || '')}" placeholder="Ej.: Consulta laboral, audiencia de conciliación"></label>
+      <div class="modal-fila"><label class="campo"><span>Con quién <span class="tenue">(opcional)</span></span><input name="con" maxlength="160" value="${esc(a.con_quien || '')}" placeholder="Nombre del cliente"></label>
+        <label class="campo"><span>Teléfono <span class="tenue">(opcional)</span></span><input name="tel" type="tel" maxlength="40" value="${esc(a.telefono || '')}"></label></div>
+      <div class="modal-fila"><label class="campo">Día<input type="date" name="fecha" required value="${f0}"></label>
+        <label class="campo">Hora<input type="time" name="hora" required step="300" value="${hhmm(ini)}"></label></div>
+      <div class="campo">¿Cuánto dura?<div class="ag-durs" role="radiogroup" aria-label="Duración">${DURACIONES.map(([m, t]) => `<label class="ag-dur"><input type="radio" name="dur" value="${m}" ${m === dur ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+        ${DURACIONES.some(([m]) => m === dur) ? '' : `<label class="ag-dur"><input type="radio" name="dur" value="${dur}" checked><span>${dur} min</span></label>`}</div></div>
+      <p class="ag-fin" id="agFin"></p>
+      <div class="modal-fila"><label class="campo">Para<select name="para">${db.equipo.map((u) => `<option value="${esc(u.id)}" ${u.id === (a.para ?? yo.id) ? 'selected' : ''}>${u.id === yo.id ? 'Yo' : esc(u.nombre)}</option>`).join('')}</select></label>
+        <label class="campo">Cómo<select name="modo">${opciones(MODOS_AG, a.modalidad || 'presencial')}</select></label></div>
+      <label class="campo"><span>Lugar o enlace <span class="tenue">(opcional)</span></span><input name="lugar" maxlength="300" value="${esc(a.lugar || '')}" placeholder="Oficina, juzgado, enlace de la videollamada…"></label>
+      ${misCasos.length ? `<label class="campo"><span>Caso <span class="tenue">(opcional)</span></span><select name="caso"><option value="">Ninguno</option>${misCasos.map((c) => `<option value="${esc(c.uuid)}" ${c.id === a.caso ? 'selected' : ''}>${esc(c.id)} · ${esc(c.titulo)}</option>`).join('')}</select></label>` : ''}
+      <label class="campo"><span>Notas <span class="tenue">(opcional)</span></span><textarea name="notas" rows="2" maxlength="2000">${esc(a.notas || '')}</textarea></label>
+      ${puedeBorrar ? '<button type="button" class="enlace rojo" data-borrar-ag>Eliminar esta cita</button>' : ''}`, nueva ? 'Agendar' : 'Guardar', () => {
+      const [h, m] = val('hora').split(':').map(Number), inicio = new Date(`${val('fecha')}T${hhmm(h * 60 + m)}:00`);
+      if (isNaN(inicio)) { toast('Revise el día y la hora'); return false; }
+      const fila = { titulo: val('tit').trim(), tipo: $('[name=tipo]:checked', d).value, con_quien: val('con').trim(), telefono: val('tel').trim(), inicio: inicio.toISOString(),
+        minutos: +$('[name=dur]:checked', d).value, para: val('para') || null, modalidad: val('modo'), lugar: val('lugar').trim(), notas: val('notas').trim(),
+        caso_id: $('[name=caso]', d) ? val('caso') || null : (a.caso_id ?? null) };
+      agFecha = val('fecha');
+      hacer(nueva ? `Agendada: ${fdia(fila.inicio)} a las ${hora(fila.inicio)}` : 'Cita guardada', null, () => (nueva ? crear('agenda', fila) : editar('agenda', a.id, fila)));
+    });
+    const val = (n) => $(`[name=${n}]`, d).value;
+    // Muestra a qué hora termina y si se cruza con otra cita de la misma persona
+    const fin = () => {
+      const p = $('#agFin', d); if (!val('hora') || !val('fecha')) { p.textContent = ''; return; }
+      const [h, m] = val('hora').split(':').map(Number), i0 = h * 60 + m, i1 = i0 + +$('[name=dur]:checked', d).value;
+      const choque = db.agenda.find((x) => x.id !== a.id && (x.para || '') === val('para') && diaLocal(x.inicio) === val('fecha') && minDelDia(x.inicio) < i1 && minDelDia(x.inicio) + x.minutos > i0);
+      p.innerHTML = `Termina a las <b>${hora12(i1)}</b>${choque ? ` · <span class="rojo">se cruza con «${esc(choque.titulo)}» (${hora12(minDelDia(choque.inicio))})</span>` : ''}`;
+    };
+    d.addEventListener('input', fin); d.addEventListener('change', fin); fin();
+    const b = $('[data-borrar-ag]', d);
+    if (b) b.onclick = () => { if (!confirm('¿Eliminar esta cita de la agenda? No se puede recuperar.')) return; d.close(); hacer('Cita eliminada', null, () => borrar('agenda', a.id)); };
+  }
 
   // ===== Artículos: se escriben aquí y salen en la sección Conocimiento del sitio =====
   const TEMAS_ART = [...L.areas.map((a) => a.corto), 'General'];
