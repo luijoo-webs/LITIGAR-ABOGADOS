@@ -65,7 +65,9 @@ button { cursor: pointer; }
 .lateral-pie { margin-top: auto; display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .07); }
 .rol { display: grid; gap: 6px; font-size: .72rem; color: var(--gris-2); padding: 0 4px; }
 .rol select { width: 100%; min-width: 0; background: var(--azul-900); color: #fff; border: 1px solid rgba(255, 255, 255, .14); border-radius: var(--r); padding: 7px 8px; font-size: .82rem; }
-.yo { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
+.yo { display: flex; align-items: center; gap: 10px; padding: 6px 4px; min-width: 0; max-width: 100%; }
+.yo .btn-salir, .yo .avatar { flex: none; }
+.lateral, .lateral > * { min-width: 0; }
 .yo div { min-width: 0; flex: 1; }
 .yo strong { display: block; font-size: .85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .yo small { color: var(--gris-2); font-size: .74rem; }
