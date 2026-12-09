@@ -33,11 +33,11 @@
 
   // Permisos por rol (mismo criterio que las políticas RLS de la base de datos).
   const PERMISOS = {
-    admin: ['resumen', 'solicitudes', 'casos', 'clientes', 'articulos', 'finanzas', 'equipo', 'asignar', 'tomar', 'convertir', 'crear'],
-    asistente: ['solicitudes', 'clientes', 'articulos', 'asignar', 'convertir'],
-    abogado: ['solicitudes', 'casos', 'clientes', 'tomar', 'convertir'],
+    admin: ['tareas', 'solicitudes', 'casos', 'clientes', 'articulos', 'finanzas', 'equipo', 'asignar', 'tomar', 'convertir', 'crear'],
+    asistente: ['tareas', 'solicitudes', 'clientes', 'articulos', 'asignar', 'convertir'],
+    abogado: ['tareas', 'solicitudes', 'casos', 'clientes', 'tomar', 'convertir'],
   };
-  const inicio = () => (yo.rol === 'admin' ? 'resumen' : 'solicitudes');
+  const inicio = () => 'tareas';
   const saludo = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
   const primerNombre = (n) => String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0];
   const puede = (p) => PERMISOS[yo.rol].includes(p);
@@ -53,13 +53,12 @@
   const misCasos = () => (puede('casos') ? db.casos.filter((c) => yo.rol !== 'abogado' || c.responsable === yo.id) : []);
   const clienteDe = (caso) => db.clientes.find((x) => x.id === caso.cliente) || {};
   const clientesVisibles = () => { const ids = yo.rol === 'abogado' ? new Set(misCasos().map((c) => c.cliente)) : null; return db.clientes.filter((c) => !ids || ids.has(c.id)); };
-  const pendientes = (casos) => casos.filter((c) => c.estado !== 'cerrado').flatMap((c) => c.actividades.filter((a) => !a.hecha).map((a) => Object.assign({ caso: c }, a)));
   const servCita = (c) => (c.servicios && c.servicios.length ? c.servicios.join(', ') : (c.areas || []).map(areaNombre).join(', '));
   const nombreCita = (c) => `${c.nombre} ${c.apellido || ''}`.trim();
 
   /* ===== Utilidades de interfaz ===== */
   const SVG = {
-    resumen: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+    tareas: 'M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5M3.5 18l1.5 1.5L8 16.5',
     solicitudes: 'M3 13l2.5-7h13L21 13v6H3zM3 13h5l1.5 2h5L16 13h5',
     agenda: 'M4 5h16v15H4zM4 9.5h16M8.5 3v4M15.5 3v4',
     casos: 'M3 6.5h6.5l2 2H21V19H3zM3 10.5h18',
@@ -149,49 +148,35 @@
   }
   const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: JSON.stringify(args) });
 
-  // Frase legible para cada registro de auditoría (lo escriben triggers; aquí solo se interpreta).
-  const TABLAS = { citas: 'la solicitud', casos: 'el caso', clientes: 'el cliente', finanzas: 'el movimiento', perfiles: 'el perfil de', solicitudes: 'la solicitud',
-    especialidades: 'el área', articulos: 'el artículo', contenido_sitio: 'el contenido', preguntas_frecuentes: 'la pregunta frecuente', documentos: 'el documento', reglas_clasificacion: 'las reglas' };
-  const etq = (e) => ESTADOS_CITA[e] || ESTADOS_CASO[e] || e;
-  function frase(a) {
-    const t = TABLAS[a.tabla] || a.tabla, ref = a.cod || a.cod0 || a.con || a.con0 || a.nom || a.nom0 || '';
-    if (a.accion === 'INSERT') return a.tabla === 'citas' && !a.actor_id ? `Llegó una solicitud del sitio · ${ref}` : `Registró ${t} ${ref}`;
-    if (a.accion === 'DELETE') return `Eliminó ${t} ${ref}`;
-    if (a.est && a.est0 && a.est !== a.est0) return `Cambió ${t} ${ref}: ${etq(a.est0)} → ${etq(a.est)}`;
-    return `Actualizó ${t} ${ref}`;
-  }
-
   // Trae lo que RLS deja ver a este usuario y lo deja con la misma forma que los datos de demostración.
   async function cargar() {
     const admin = yo.rol === 'admin';
     const rutas = ['perfiles?select=id,nombre,correo,rol&rol=not.is.null&activo=is.true', 'perfil_especialidades?select=*',
-      'clientes?select=*&order=creado.desc', 'casos?select=*&order=abierto.desc', 'actividades_caso?select=*&order=fecha',
+      'clientes?select=*&order=creado.desc', 'casos?select=*&order=abierto.desc', 'tareas?select=*&order=creado',
       'movimientos_caso?select=*&order=creado', 'citas?select=*&order=creada.desc'];
-    if (admin) rutas.push('finanzas?select=*&order=fecha.desc,creado.desc',
-      'auditoria?select=fecha,tabla,accion,actor_id,cod:despues->>codigo,cod0:antes->>codigo,est:despues->>estado,est0:antes->>estado,con:despues->>concepto,con0:antes->>concepto,nom:despues->>nombre,nom0:antes->>nombre&order=fecha.desc&limit=300');
-    let sinFinanzas = false;
-    // Si la tabla de finanzas aún no existe (migración sin aplicar) el resto del panel sigue funcionando.
-    const [perf, pesp, clis, casos, acts, movs, citas, fin = [], aud = []] = await Promise.all(rutas.map((r) =>
-      api(r).catch((e) => { if (r.startsWith('finanzas')) { sinFinanzas = true; return []; } if (r.startsWith('auditoria')) return []; throw e; })));
+    if (admin) rutas.push('finanzas?select=*&order=fecha.desc,creado.desc');
+    let sinFinanzas = false, sinTareas = false;
+    // Si una tabla aún no existe (migración sin aplicar) el resto del panel sigue funcionando.
+    const [perf, pesp, clis, casos, tar, movs, citas, fin = []] = await Promise.all(rutas.map((r) =>
+      api(r).catch((e) => { if (r.startsWith('finanzas')) { sinFinanzas = true; return []; } if (r.startsWith('tareas')) { sinTareas = true; return []; } throw e; })));
     const [arts, cats] = puede('articulos') ? await Promise.all([api('articulos?select=*&order=actualizado.desc'), api('categorias_articulo?select=*')]) : [[], []];
     const equipo = perf.map((p) => ({ id: p.id, nombre: p.nombre || p.correo, correo: p.correo, rol: p.rol,
       areas: pesp.filter((x) => x.perfil_id === p.id).map((x) => x.especialidad_id) }));
-    const nombre = (id) => !id ? 'Sitio web' : (equipo.find((u) => u.id === id) || {}).nombre || 'Usuario inactivo';
     const codCli = Object.fromEntries(clis.map((c) => [c.id, c.codigo]));
     const codCaso = Object.fromEntries(casos.map((c) => [c.id, c.codigo]));
     db = {
-      equipo, sinFinanzas, articulos: arts, categorias: cats,
+      equipo, sinFinanzas, sinTareas, articulos: arts, categorias: cats,
       clientes: clis.map((c) => ({ id: c.codigo, uuid: c.id, nombre: c.nombre, tipo: c.tipo, documento: c.documento || '', telefono: c.telefono || '',
         correo: c.correo || '', ciudad: c.ciudad || '', desde: c.creado, observaciones: c.observaciones || '' })),
       casos: casos.map((c) => ({ id: c.codigo, uuid: c.id, cliente: codCli[c.cliente_id], responsable: c.responsable_id, area: c.especialidad_id,
         titulo: c.titulo, estado: c.estado, abierto: c.abierto, cerrado: c.cerrado,
-        actividades: acts.filter((a) => a.caso_id === c.id).map((a) => ({ uuid: a.id, fecha: a.fecha, texto: a.texto, hecha: a.hecha })),
         movimientos: movs.filter((m) => m.caso_id === c.id).map((m) => ({ fecha: m.creado, texto: m.texto })) })),
       citas: citas.map((c) => Object.assign({}, c, { id: c.codigo, uuid: c.id, asignado: c.asignado_a,
         caso: c.caso_id ? codCaso[c.caso_id] || 'abierto' : null })),
       finanzas: fin.map((f) => ({ id: f.id, uuid: f.id, tipo: f.tipo, caso: codCaso[f.caso_id] || null, concepto: f.concepto, valor: +f.valor,
         fecha: f.fecha, vence: f.vence, medio: f.medio, referencia: f.referencia, creado: f.creado })),
-      auditoria: aud.map((a) => ({ fecha: a.fecha, quien: nombre(a.actor_id), quienId: a.actor_id, tabla: a.tabla, accion: frase(a) })),
+      tareas: tar.map((t) => ({ id: t.id, titulo: t.titulo, detalle: t.detalle || '', tipo: t.tipo, caso: t.caso_id ? codCaso[t.caso_id] || null : null,
+        asignado: t.asignado_a, creadoPor: t.creado_por, vence: t.vence, urgente: t.urgente, hecha: t.hecha, hechaEn: t.hecha_en, creado: t.creado })),
     };
   }
 
@@ -206,21 +191,21 @@
 
   /* ===== Navegación ===== */
   const MODULOS = [
-    ['resumen', 'Inicio', 'Lo que necesita atención hoy y esta semana'],
+    ['tareas', 'Tareas', 'Lo que hay que hacer, para quién y para cuándo'],
     ['solicitudes', 'Solicitudes', 'Personas que pidieron una cita desde el sitio web'],
     ['casos', 'Casos', 'Los procesos de la firma y lo que falta hacer en cada uno'],
     ['clientes', 'Clientes', 'Datos de las personas y empresas que representa la firma'],
     ['articulos', 'Artículos', 'Lo que se publica en la sección Conocimiento del sitio web'],
     ['finanzas', 'Finanzas', 'Honorarios, pagos recibidos, gastos y lo que falta por cobrar'],
-    ['equipo', 'Equipo', 'Quién está en la firma, qué tiene cada uno y qué falta asignar'],
+    ['equipo', 'Equipo', 'Quién está en la firma y qué hace cada uno. Invite a alguien nuevo con un enlace'],
   ];
   let actual = 'solicitudes';
 
   function nav() {
     const cuentas = { solicitudes: porTomar().length + misCitas().filter((c) => c.asignado === yo.id && ABIERTAS.includes(c.estado)).length,
-      casos: pendientes(misCasos()).filter((a) => a.fecha < dia()).length };
+      tareas: (db.tareas || []).filter((t) => !t.hecha && t.asignado === yo.id && t.vence && t.vence <= dia()).length };
     const visibles = MODULOS.filter(([k]) => puede(k));
-    $('#nav').innerHTML = visibles.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'casos' ? ' roja' : ''}" title="${k === 'casos' ? 'Actividades vencidas' : 'Solicitudes por atender'}">${cuentas[k]}</span>` : ''}</button>`).join('')
+    $('#nav').innerHTML = visibles.map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span>${cuentas[k] ? `<span class="cuenta${k === 'tareas' ? ' roja' : ''}" title="${k === 'tareas' ? 'Sus tareas para hoy o atrasadas' : 'Solicitudes por atender'}">${cuentas[k]}</span>` : ''}</button>`).join('')
       + (puede('finanzas') && !db.sinFinanzas ? `<button class="nav-accion" data-accion="pago">${ico('mas')}<span>Registrar pago</span></button>` : '');
   }
   function pintarVista() { VISTAS[actual]($('#vista')); }
@@ -300,30 +285,92 @@
     }).filter((x) => x.hon || x.pag || x.gas);
   }
 
-  VISTAS.resumen = (v) => {
-    const citas = misCitas(), casos = misCasos(), admin = yo.rol === 'admin';
-    const cola = porTomar(), activos = casos.filter((c) => c.estado !== 'cerrado');
-    const pend = pendientes(casos), vencidas = pend.filter((a) => a.fecha < dia());
-    const cart = admin && !db.sinFinanzas ? cartera() : [], porCobrar = cart.reduce((s, x) => s + Math.max(0, x.saldo), 0);
-    // Lo urgente: solicitudes sin respuesta hace más de 48 h, actividades vencidas y cartera vencida.
-    const urg = [
-      ...citas.filter((c) => ABIERTAS.includes(c.estado) && Date.now() - fecha(c.creada) > 1728e5).map((c) => [c.creada, `<strong>${esc(nombreCita(c))}</strong> espera respuesta ${hace(c.creada)}`, `Solicitud · ${esc(quien(c.asignado))}`, `cita:${esc(c.id)}`]),
-      ...vencidas.map((a) => [a.fecha, `<strong>${esc(a.texto)}</strong> venció el ${fd(a.fecha)}`, `Caso ${esc(a.caso.id)} · ${esc(quien(a.caso.responsable))}`, `caso:${esc(a.caso.id)}`]),
-      ...cart.filter((x) => x.vencido).map((x) => [x.vence, `<strong>${cop(x.saldo)}</strong> por cobrar, vencido el ${fd(x.vence)}`, `Caso ${esc(x.caso.id)} · ${esc(clienteDe(x.caso).nombre || '')}`, `caso:${esc(x.caso.id)}`]),
-    ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-    const proximos = [
-      ...pend.filter((a) => a.fecha >= dia() && a.fecha <= dia(7)).map((a) => [a.fecha, esc(a.texto), a.caso.titulo, `caso:${esc(a.caso.id)}`]),
-      ...citas.filter((c) => c.estado === 'confirmada' && c.fecha_confirmada && c.fecha_confirmada.slice(0, 10) >= dia() && c.fecha_confirmada.slice(0, 10) <= dia(7))
-        .map((c) => [c.fecha_confirmada, `Cita con ${esc(nombreCita(c))} · ${hora(c.fecha_confirmada)}`, servCita(c) || 'Consulta', `cita:${esc(c.id)}`]),
-    ].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 8);
-    const fila = ([f, t, s, ab], conFecha) => `<li><span data-abrir="${ab}" tabindex="0"><strong>${t}</strong><small>${esc(s)}</small></span>${conFecha ? `<time>${f.slice(0, 10) === dia() ? 'Hoy' : f.slice(0, 10) === dia(1) ? 'Mañana' : fecha(f).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' })}</time>` : ''}</li>`;
-    v.innerHTML = `<div class="stats">${stat(cola.length, 'Solicitudes por tomar', 'solicitudes', cola.length ? 'aviso' : '')}${stat(activos.length, 'Casos activos', 'casos')}
-        ${stat(vencidas.length, 'Actividades vencidas', 'alerta', vencidas.length ? 'alerta' : '')}${admin && !db.sinFinanzas ? stat(cop(porCobrar), 'Por cobrar', 'dinero') : ''}</div>
-      <section class="bloque"><div class="bloque-cab"><h2>Requiere atención</h2></div>
-        ${urg.length ? `<ul class="tareas">${urg.slice(0, 8).map((x) => fila(x)).join('')}</ul>` : '<div class="vacio-caja">Todo al día: no hay solicitudes demoradas ni actividades vencidas.</div>'}</section>
-      <section class="bloque"><div class="bloque-cab"><h2>Próximos 7 días</h2></div>
-        ${proximos.length ? `<ul class="tareas">${proximos.map((x) => fila(x, true)).join('')}</ul>` : '<div class="vacio-caja">Sin citas ni actividades programadas.</div>'}</section>`;
+  // ===== Tareas: pendientes de casos, de oficina y de lo que sea, en carriles por fecha =====
+  let fTar = 'mias';
+  const rapida = { para: null, cuando: 'hoy', sobre: 'oficina', urg: false };
+  const CUANDO = { hoy: 'Hoy', manana: 'Mañana', semana: 'Esta semana', sin: 'Sin fecha' };
+  const fechaCuando = (k) => (k === 'hoy' ? dia() : k === 'manana' ? dia(1) : k === 'semana' ? dia((5 - new Date().getDay() + 7) % 7) : null);
+  const CARRILES = [['atras', 'Atrasadas'], ['hoy', 'Hoy'], ['semana', 'Próximos 7 días'], ['luego', 'Más adelante'], ['sin', 'Sin fecha']];
+  const carril = (t) => (!t.vence ? 'sin' : t.vence < dia() ? 'atras' : t.vence === dia() ? 'hoy' : t.vence <= dia(7) ? 'semana' : 'luego');
+  const TIPO_T = { caso: 'Caso', oficina: 'Oficina', otro: 'Otra cosa' };
+  const diaLocal = (iso) => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const cuandoTxt = (t) => (t.vence === dia() ? 'Hoy' : t.vence === dia(1) ? 'Mañana' : t.vence === dia(-1) ? 'Ayer' : fecha(t.vence).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' }));
+  const opcPara = (sel) => `<option value="${esc(yo.id)}" ${sel === yo.id ? 'selected' : ''}>Yo</option>`
+    + db.equipo.filter((u) => u.id !== yo.id).map((u) => `<option value="${esc(u.id)}" ${u.id === sel ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')
+    + `<option value="" ${!sel ? 'selected' : ''}>Cualquiera del equipo</option>`;
+  const opcSobre = (sel) => `<option value="oficina" ${sel === 'oficina' ? 'selected' : ''}>Oficina</option><option value="otro" ${sel === 'otro' ? 'selected' : ''}>Otra cosa</option>`
+    + (misCasos().length ? `<optgroup label="Un caso">${misCasos().filter((c) => c.estado !== 'cerrado' || 'caso:' + c.id === sel).map((c) => `<option value="caso:${esc(c.id)}" ${'caso:' + c.id === sel ? 'selected' : ''}>${esc(c.titulo)}</option>`).join('')}</optgroup>` : '');
+  const filaTarea = (tit, para, vence, sobre, urg) => { const caso = sobre.startsWith('caso:') ? db.casos.find((c) => c.id === sobre.slice(5)) : null;
+    return { titulo: tit.trim(), asignado_a: para || null, vence: vence || null, tipo: caso ? 'caso' : sobre, caso_id: caso ? caso.uuid : null, urgente: !!urg }; };
+  const puedeBorrarT = (t) => yo.rol === 'admin' || t.creadoPor === yo.id;
+  const tarjeta = (t) => `<article class="t-card t-${t.tipo}${t.urgente ? ' urgente' : ''}${t.hecha ? ' hecha' : ''}">
+      <button type="button" class="t-check" data-hecho="${esc(t.id)}" aria-label="${t.hecha ? 'Volver a pendiente' : 'Marcar como hecha'}: ${esc(t.titulo)}">${ico('check')}</button>
+      <button type="button" class="t-cuerpo" data-editar-t="${esc(t.id)}"><span class="t-tit">${esc(t.titulo)}</span>
+        <span class="t-meta"><span class="t-tag">${t.caso ? 'Caso ' + esc(t.caso) : TIPO_T[t.tipo]}</span>${t.urgente ? '<span class="t-urg">Urgente</span>' : ''}${t.vence ? `<span>${cuandoTxt(t)}</span>` : ''}${t.detalle ? '<span title="Tiene detalle">···</span>' : ''}</span></button>
+      <span class="avatar mini${t.asignado ? '' : ' libre'}" title="${t.asignado ? 'Para ' + esc(quien(t.asignado)) : 'Cualquiera del equipo'}">${t.asignado ? iniciales(quien(t.asignado)) : '?'}</span></article>`;
+
+  VISTAS.tareas = (v) => {
+    if (db.sinTareas) { v.innerHTML = '<p class="aviso oro">Las tareas necesitan la migración <code>20261209000001_tareas.sql</code> en Supabase. Cuando se aplique, aparecerán aquí.</p>'; return; }
+    const filtro = { mias: (t) => t.asignado === yo.id, asigne: (t) => t.creadoPor === yo.id && t.asignado !== yo.id, todas: () => true }[fTar];
+    const vis = db.tareas.filter(filtro), pend = vis.filter((t) => !t.hecha);
+    const hechasHoy = vis.filter((t) => t.hecha && t.hechaEn && diaLocal(t.hechaEn) === dia()).length;
+    const paraHoy = pend.filter((t) => t.vence && t.vence <= dia()).length, atras = pend.filter((t) => carril(t) === 'atras').length;
+    const total = hechasHoy + paraHoy, pct = total ? Math.round((hechasHoy / total) * 100) : 100;
+    const orden = (a, b) => Number(b.urgente) - Number(a.urgente) || String(a.vence).localeCompare(String(b.vence)) || a.creado.localeCompare(b.creado);
+    const grupos = CARRILES.map(([k, n]) => [k, n, pend.filter((t) => carril(t) === k).sort(orden)]).filter(([k, , xs]) => xs.length || k === 'hoy');
+    const hechas = vis.filter((t) => t.hecha).sort((a, b) => String(b.hechaEn).localeCompare(String(a.hechaEn))).slice(0, 12);
+    v.innerHTML = `<section class="t-hero"><div><p class="t-fecha">${fdia(dia())}</p>
+        <h2>${paraHoy ? `${paraHoy === 1 ? 'Queda' : 'Quedan'} ${plural(paraHoy, 'tarea')} para hoy` : hechasHoy ? '¡Listo por hoy!' : 'Hoy está despejado'}</h2>
+        <p class="t-sub">${atras ? `${plural(atras, 'tarea atrasada', 'tareas atrasadas')}: empiece por ahí.` : pend.length ? `${plural(pend.length, 'pendiente')} en total.` : 'No hay pendientes. Escriba la próxima aquí abajo.'}</p></div>
+        <div class="t-anillo" style="--p:${pct}" role="img" aria-label="${hechasHoy} de ${total} tareas de hoy hechas"><b>${hechasHoy}<small>/${total}</small></b><span>hechas hoy</span></div></section>
+      <form class="t-rapida" id="tRapida"><span class="t-mas">${ico('mas')}</span><input id="tNueva" required minlength="2" maxlength="200" placeholder="Escriba una tarea y pulse Enter" aria-label="Nueva tarea" autocomplete="off">
+        <div class="t-opciones">
+          <label class="t-pill" title="Para quién">${ico('usuario')}<select id="tPara" aria-label="Para quién">${opcPara(rapida.para ?? yo.id)}</select></label>
+          <label class="t-pill" title="Para cuándo">${ico('agenda')}<select id="tCuando" aria-label="Para cuándo">${opciones(CUANDO, rapida.cuando)}</select></label>
+          <label class="t-pill" title="Sobre qué">${ico('casos')}<select id="tSobre" aria-label="Sobre qué">${opcSobre(rapida.sobre)}</select></label>
+          <button type="button" class="t-pill t-urg-btn" id="tUrg" aria-pressed="${rapida.urg}">${ico('rayo')}Urgente</button>
+          <button class="btn btn-oro">Agregar</button></div></form>
+      <div class="t-barra"><div class="segmento" role="tablist" aria-label="Qué tareas ver">${[['mias', 'Mías'], ['asigne', 'Las que asigné'], ['todas', yo.rol === 'admin' ? 'Todo el equipo' : 'Todas']].map(([k, t]) =>
+        `<button type="button" role="tab" data-ft="${k}" aria-selected="${fTar === k}" aria-pressed="${fTar === k}">${t}</button>`).join('')}</div>
+        <button type="button" class="enlace" id="tDetalle">Tarea con detalle y fecha exacta</button></div>
+      <div class="t-carriles">${grupos.map(([k, n, xs]) => `<section class="carril c-${k}"><header><h3>${n}</h3><b>${xs.length}</b></header>${xs.map(tarjeta).join('') || '<p class="carril-vacio">Nada para hoy.</p>'}</section>`).join('')}</div>
+      ${hechas.length ? `<details class="t-hechas"><summary>Hechas hace poco <b>${hechas.length}</b></summary><div class="t-lista-hechas">${hechas.map(tarjeta).join('')}</div></details>` : ''}`;
+    $('#tRapida').addEventListener('submit', (e) => {
+      e.preventDefault(); const n = $('#tNueva'), tit = n.value.trim(); if (tit.length < 2) return;
+      n.disabled = true;
+      hacer('Tarea agregada', null, () => crear('tareas', filaTarea(tit, rapida.para ?? yo.id, fechaCuando(rapida.cuando), rapida.sobre, rapida.urg)),
+        () => { const m = $('#tNueva'); if (m) { m.disabled = false; m.focus(); } });
+    });
+    v.onchange = (e) => { const id = e.target.id; if (id === 'tPara') rapida.para = e.target.value; if (id === 'tCuando') rapida.cuando = e.target.value; if (id === 'tSobre') rapida.sobre = e.target.value; };
+    v.onclick = (e) => {
+      const f = e.target.closest('[data-ft]'); if (f) { fTar = f.dataset.ft; pintarVista(); return; }
+      const u = e.target.closest('#tUrg'); if (u) { rapida.urg = !rapida.urg; u.setAttribute('aria-pressed', rapida.urg); return; }
+      if (e.target.closest('#tDetalle')) { formTarea({ asignado: rapida.para ?? yo.id, tipo: rapida.sobre.startsWith('caso:') ? 'caso' : rapida.sobre, caso: rapida.sobre.startsWith('caso:') ? rapida.sobre.slice(5) : null, vence: fechaCuando(rapida.cuando) }); return; }
+      const h = e.target.closest('[data-hecho]');
+      if (h) { const t = db.tareas.find((x) => x.id === h.dataset.hecho); if (!t) return; h.disabled = true; h.closest('.t-card').classList.add('saliendo');
+        setTimeout(() => hacer(t.hecha ? 'La tarea volvió a pendientes' : '¡Hecha!', null, () => editar('tareas', t.id, { hecha: !t.hecha })), 320); return; }
+      const ed = e.target.closest('[data-editar-t]'); if (ed) formTarea(db.tareas.find((x) => x.id === ed.dataset.editarT));
+    };
   };
+
+  // Ventana para crear o editar una tarea con todos sus datos
+  function formTarea(t, despues) {
+    const nueva = !t.id;
+    const d = dialogo(nueva ? 'Tareas' : 'Tarea', nueva ? 'Nueva tarea' : 'Editar tarea', `
+      <label class="campo">¿Qué hay que hacer?<input name="tit" required minlength="2" maxlength="200" value="${esc(t.titulo || '')}" placeholder="Ej.: Llamar al juzgado, comprar papelería"></label>
+      <label class="campo">Detalle <span class="tenue">(opcional)</span><textarea name="det" rows="3" maxlength="2000">${esc(t.detalle || '')}</textarea></label>
+      <div class="modal-fila"><label class="campo">Para<select name="para">${opcPara(nueva ? t.asignado ?? yo.id : t.asignado)}</select></label>
+        <label class="campo">Para cuándo<input type="date" name="vence" value="${esc(t.vence || '')}"></label></div>
+      <label class="campo">Sobre<select name="sobre">${opcSobre(t.caso ? 'caso:' + t.caso : t.tipo || 'oficina')}</select></label>
+      <label class="check-linea"><input type="checkbox" name="urg" ${t.urgente ? 'checked' : ''}> Es urgente</label>
+      ${!nueva && puedeBorrarT(t) ? '<button type="button" class="enlace rojo" data-borrar-t>Eliminar esta tarea</button>' : ''}`, nueva ? 'Agregar tarea' : 'Guardar', () => {
+      const fila = Object.assign(filaTarea(f('tit').value, f('para').value, f('vence').value, f('sobre').value, f('urg').checked), { detalle: f('det').value.trim() });
+      hacer(nueva ? 'Tarea agregada' : 'Tarea guardada', null, () => (nueva ? crear('tareas', fila) : editar('tareas', t.id, fila)), despues);
+    });
+    const f = (n) => $(`[name=${n}]`, d);
+    const b = $('[data-borrar-t]', d);
+    if (b) b.onclick = () => { if (!confirm('¿Eliminar esta tarea? No se puede recuperar.')) return; d.close(); hacer('Tarea eliminada', null, () => borrar('tareas', t.id), despues); };
+  }
 
   // ===== Solicitudes: bandeja para tomar y búsqueda en todas (mismo flujo que el panel de RG) =====
   let modoSol = 'bandeja';
@@ -386,7 +433,7 @@
         <div class="qgrid">${cola.map((c) => `<article class="q${esperaClase(c.creada)}"><div class="q-top"><b class="cod">${esc(c.id)}</b><span class="q-espera" title="Tiempo esperando">${ico('reloj')}${hace(c.creada).replace('hace ', '')}</span></div>
           <h3>${esc(nombreCita(c))}</h3>${chipsServ(c)}<p class="q-tipo">${TIPO_CITA[c.tipo || 'cita']}${c.modalidad ? ' · ' + MODALIDAD[c.modalidad] : ''}</p>
           ${c.mensaje ? `<p class="q-msg">“${esc(c.mensaje.slice(0, 160))}${c.mensaje.length > 160 ? '…' : ''}”</p>` : ''}
-          <div class="q-acciones">${toma ? `<button class="btn btn-primario btn-sm" data-tomar="${esc(c.id)}">Tomar</button>` : ''}${!toma && puede('asignar') ? `<select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select>` : ''}
+          <div class="q-acciones">${toma ? `<button class="btn btn-primario btn-sm" data-tomar="${esc(c.id)}">Tomar</button>` : ''}${puede('asignar') ? `<select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select>` : ''}
           <button class="btn btn-borde btn-sm" data-abrir="cita:${esc(c.id)}">Ver</button></div></article>`).join('') || '<div class="vacio-caja">No hay solicitudes por tomar.</div>'}</div></section>
       ${pendMias.length || confirmadas.length ? `<section class="bloque"><div class="bloque-cab"><h2>A su cargo</h2></div>${tablaCitas([...pendMias, ...confirmadas], false)}</section>` : ''}
       ${sinCaso.length && puede('convertir') ? `<section class="bloque"><div class="bloque-cab"><h2>Atendidas: ¿abrimos caso?</h2><span class="nota-vista">Si la persona contrató a la firma, abra su caso desde la solicitud</span></div>${tablaCitas(sinCaso, false)}</section>` : ''}
@@ -507,23 +554,10 @@
 
   // ===== Casos: lo que hay que hacer esta semana arriba, la lista debajo =====
   const fCaso = { q: '', quien: '' };
-  function marcarHecha(caso, a, despues) {
-    hacer('Actividad cumplida', () => { a.hecha = true; caso.movimientos.push({ fecha: new Date().toISOString(), texto: `Actividad cumplida: ${a.texto}` }); auditar(`Cumplió una actividad del caso ${caso.id}`, 'casos'); },
-      async () => { await editar('actividades_caso', a.uuid, { hecha: true }); await crear('movimientos_caso', { caso_id: caso.uuid, texto: `Actividad cumplida: ${a.texto}` }); }, despues);
-  }
-  const refAct = (caso, a) => `${esc(caso.id)}|${esc(a.uuid || a.texto)}|${a.fecha}`;
-  const buscarAct = (ref) => { const [cid, r, f] = ref.split('|'), caso = db.casos.find((k) => k.id === cid); return [caso, caso && caso.actividades.find((x) => (x.uuid || x.texto) === r && x.fecha === f)]; };
-
   VISTAS.casos = (v) => {
-    const admin = yo.rol === 'admin', casos = misCasos(), activos = casos.filter((c) => c.estado !== 'cerrado');
-    const pend = pendientes(casos).sort((a, b) => a.fecha.localeCompare(b.fecha)), vencidas = pend.filter((a) => a.fecha < dia()), semana = pend.filter((a) => a.fecha >= dia() && a.fecha <= dia(7));
-    const filaAct = (a) => `<li class="${a.fecha < dia() ? 'vencida' : ''}"><label class="check" title="Marcar como hecha"><input type="checkbox" data-hecha="${refAct(a.caso, a)}"><span class="sr">Marcar como hecha</span></label>
-      <span data-abrir="caso:${esc(a.caso.id)}" tabindex="0"><strong>${esc(a.texto)}</strong><small>${esc(a.caso.titulo)}${admin ? ' · ' + esc(quien(a.caso.responsable)) : ''}</small></span>
-      <time>${a.fecha < dia() ? 'Venció ' + fd(a.fecha) : a.fecha === dia() ? 'Hoy' : a.fecha === dia(1) ? 'Mañana' : fdia(a.fecha)}</time></li>`;
-    const lista = [...vencidas, ...semana];
-    v.innerHTML = `<div class="stats">${stat(activos.length, 'Casos activos', 'casos')}${stat(vencidas.length, 'Actividades vencidas', 'alerta', vencidas.length ? 'alerta' : '')}${stat(semana.length, 'Para esta semana', 'agenda')}${stat(casos.filter((c) => c.estado === 'en_espera').length, 'En espera', 'reloj')}</div>
-      <section class="bloque"><div class="bloque-cab"><h2>Qué hay que hacer</h2><span class="nota-vista">Vencidas y próximos 7 días · marque la casilla cuando lo haga</span></div>
-        ${lista.length ? `<ul class="tareas">${lista.map(filaAct).join('')}</ul>` : '<div class="vacio-caja">Nada pendiente esta semana. Las actividades se agregan desde cada caso.</div>'}</section>
+    const admin = yo.rol === 'admin', casos = misCasos(), activos = casos.filter((c) => c.estado !== 'cerrado'), ids = new Set(casos.map((c) => c.id));
+    const venc = db.tareas.filter((t) => !t.hecha && t.caso && ids.has(t.caso) && t.vence && t.vence < dia()).length;
+    v.innerHTML = `<div class="stats">${stat(activos.length, 'Casos activos', 'casos')}${stat(venc, 'Tareas de casos atrasadas', 'alerta', venc ? 'alerta' : '')}${stat(casos.filter((c) => c.estado === 'en_espera').length, 'En espera', 'reloj')}</div>
       <section class="bloque"><div class="bloque-cab"><h2>${admin ? 'Todos los casos' : 'Mis casos'}</h2>${puede('crear') ? `<button class="btn btn-primario" id="kNuevo">${ico('mas')}Nuevo caso</button>` : ''}</div>
       <div class="herramientas">
         <span class="campo-buscar">${ico('buscar')}<input type="search" id="kq" placeholder="Título, código o cliente" value="${esc(fCaso.q)}" aria-label="Buscar caso"></span>
@@ -534,19 +568,18 @@
       const q = fCaso.q.toLowerCase();
       const cs = casos.filter((c) => (!fCaso.quien || (fCaso.quien === '-' ? !c.responsable : c.responsable === fCaso.quien))
         && (!q || [c.titulo, c.id, clienteDe(c).nombre].some((x) => String(x || '').toLowerCase().includes(q))));
-      const prox = (c) => c.actividades.filter((a) => !a.hecha).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
+      const prox = (c) => db.tareas.filter((t) => t.caso === c.id && !t.hecha && t.vence).sort((a, b) => a.vence.localeCompare(b.vence))[0];
       $('#kCuerpo').innerHTML = !cs.length ? '<div class="vacio-caja">Sin casos con estos filtros.</div>'
-        : `<div class="tabla-envoltura"><table><thead><tr><th>Caso</th><th class="ocultar-movil">Cliente</th>${admin ? '<th>Responsable</th>' : ''}<th>Estado</th><th class="ocultar-movil">Próxima actividad</th></tr></thead><tbody>
+        : `<div class="tabla-envoltura"><table><thead><tr><th>Caso</th><th class="ocultar-movil">Cliente</th>${admin ? '<th>Responsable</th>' : ''}<th>Estado</th><th class="ocultar-movil">Próxima tarea</th></tr></thead><tbody>
           ${cs.map((c) => { const p = prox(c); return `<tr data-abrir="caso:${esc(c.id)}" tabindex="0"><td><span class="nombre">${esc(c.titulo)}</span><span class="sub-linea"><span class="cod">${esc(c.id)}</span> · ${esc(areaCorta(c.area))}</span></td><td class="ocultar-movil">${esc(clienteDe(c).nombre || '')}</td>
           ${admin ? `<td>${c.responsable ? esc(quien(c.responsable)) : '<span class="tenue">Sin responsable</span>'}</td>` : ''}<td>${chipCaso(c.estado)}</td>
-          <td class="ocultar-movil">${p && c.estado !== 'cerrado' ? `<span class="${p.fecha < dia() ? 'rojo' : ''}">${fd(p.fecha)}</span> · ${esc(p.texto)}` : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
+          <td class="ocultar-movil">${p && c.estado !== 'cerrado' ? `<span class="${p.vence < dia() ? 'rojo' : ''}">${fd(p.vence)}</span> · ${esc(p.titulo)}` : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
     };
     $('#kq').addEventListener('input', (e) => { fCaso.q = e.target.value; pintar(); });
     const kq = $('#kQuien'); if (kq) kq.addEventListener('change', (e) => { fCaso.quien = e.target.value; pintar(); });
     v.onclick = (e) => {
       if (e.target.closest('#kNuevo')) nuevoCaso();
     };
-    v.onchange = (e) => { const ch = e.target.closest('[data-hecha]'); if (!ch) return; const [caso, a] = buscarAct(ch.dataset.hecha); if (!a) return; ch.disabled = true; marcarHecha(caso, a); };
     pintar();
   };
 
@@ -576,19 +609,21 @@
     const cli = clienteDe(c), admin = yo.rol === 'admin';
     const cart = admin && !db.sinFinanzas ? cartera().find((x) => x.caso === c) : null;
     const movsFin = admin ? db.finanzas.filter((f) => f.caso === c.id) : [];
-    const acts = [...c.actividades].sort((a, b) => Number(a.hecha) - Number(b.hecha) || a.fecha.localeCompare(b.fecha));
+    const tareas = db.tareas.filter((t) => t.caso === c.id).sort((a, b) => Number(a.hecha) - Number(b.hecha) || String(a.vence || '9').localeCompare(String(b.vence || '9')));
     const sigEstado = { activo: 'en_tramite', en_tramite: 'en_espera', en_espera: 'activo' }[c.estado];
     abrir(`<section class="hero hero-caso">
         <div class="hero-top"><p class="hero-eyebrow">${esc(c.id)} · ${esc(areaNombre(c.area))} · abierto el ${fd(c.abierto)}</p>${chipCaso(c.estado)}</div>
         <h2>${esc(c.titulo)}</h2>
         <p class="hero-meta">Cliente: ${cli.id ? `<button class="enlace-claro" data-abrir="cliente:${esc(cli.id)}">${esc(cli.nombre)}</button>` : '—'} · ${c.responsable ? `A cargo de ${c.responsable === yo.id ? 'usted' : esc(quien(c.responsable))}` : 'Sin responsable'}</p>
         <div class="hero-acciones">${c.estado === 'cerrado' ? B('data-acc="reabrir"', 'Reabrir caso', 'btn-blanco')
-          : B('data-acc="actividad"', ico('mas') + 'Agregar actividad') + (admin && !db.sinFinanzas ? B('data-acc="pago"', ico('dinero') + 'Registrar pago', 'btn-blanco') : '')
+          : B('data-acc="tarea"', ico('mas') + 'Agregar tarea') + (admin && !db.sinFinanzas ? B('data-acc="pago"', ico('dinero') + 'Registrar pago', 'btn-blanco') : '')
             + B(`data-acc="estado" data-estado="${sigEstado}"`, `Pasar a ${ESTADOS_CASO[sigEstado].toLowerCase()}`, 'btn-blanco') + B('data-acc="cerrar"', 'Cerrar caso', 'btn-fantasma')}</div></section>
       <div class="ficha-cuerpo"><div class="ficha-principal">
-        <h3 class="sub-titulo">Actividades</h3>
-        ${acts.length ? `<ul class="tareas">${acts.map((a) => `<li class="${a.hecha ? 'hecha' : a.fecha < dia() ? 'vencida' : ''}">${a.hecha ? `<span class="hecha-ico">${ico('check')}</span>` : `<label class="check" title="Marcar como hecha"><input type="checkbox" data-hecha="${refAct(c, a)}"><span class="sr">Marcar como hecha</span></label>`}
-          <span><strong>${esc(a.texto)}</strong></span><time>${a.hecha ? 'Hecha' : a.fecha < dia() ? 'Venció ' + fd(a.fecha) : fd(a.fecha)}</time></li>`).join('')}</ul>` : '<div class="vacio-caja">Sin actividades. Use "Agregar actividad" para programar audiencias, términos o tareas.</div>'}
+        <h3 class="sub-titulo">Tareas del caso</h3>
+        ${tareas.length ? `<ul class="tareas">${tareas.map((t) => `<li class="${t.hecha ? 'hecha' : t.vence && t.vence < dia() ? 'vencida' : ''}"><label class="check" title="${t.hecha ? 'Volver a pendiente' : 'Marcar como hecha'}"><input type="checkbox" data-hecha-t="${esc(t.id)}" ${t.hecha ? 'checked' : ''}><span class="sr">Hecha</span></label>
+          <span data-editar-t="${esc(t.id)}" tabindex="0" role="button"><strong>${esc(t.titulo)}</strong><small>${t.asignado ? 'Para ' + esc(quien(t.asignado)) : 'Cualquiera del equipo'}${t.urgente ? ' · urgente' : ''}</small></span>
+          <time>${t.hecha ? 'Hecha' : t.vence ? (t.vence < dia() ? 'Venció ' : '') + fd(t.vence) : 'Sin fecha'}</time></li>`).join('')}</ul>`
+          : '<div class="vacio-caja">Sin tareas. Use «Agregar tarea» para audiencias, términos o pendientes; también aparecen en Tareas.</div>'}
         <h3 class="sub-titulo">Historial</h3><ul class="linea-tiempo">${[...c.movimientos].reverse().map((m) => `<li><time>${fh(m.fecha)}</time>${esc(m.texto)}</li>`).join('')}</ul>
       </div><aside class="tarjeta datos"><h3 class="sub-titulo">Datos</h3>
         <dl><div><dt>Cliente</dt><dd>${esc(cli.nombre || '—')}</dd></div><div><dt>Contacto</dt><dd>${contacto(cli.telefono, cli.correo) || '—'}</dd></div></dl>
@@ -606,14 +641,10 @@
     }, () => editar('casos', c.uuid, { estado: n }), tras); };
     const v = $('#vista');
     v.onclick = (e) => {
+      const et = e.target.closest('[data-editar-t]'); if (et) { formTarea(db.tareas.find((x) => x.id === et.dataset.editarT), tras); return; }
       const a = e.target.closest('[data-acc]'); if (!a) return;
       const acc = a.dataset.acc;
-      if (acc === 'actividad') dialogo(esc(c.id), 'Agregar actividad', `<label class="campo">¿Qué hay que hacer?<input name="t" required maxlength="200" placeholder="Ej.: Audiencia inicial, radicar memorial"></label>
-        <label class="campo">¿Para cuándo?<input type="date" name="f" required value="${dia(1)}"></label>`, 'Agregar', (d) => {
-        const tx = $('[name=t]', d).value.trim(), f = $('[name=f]', d).value;
-        hacer('Actividad agregada', () => { c.actividades.push({ fecha: f, texto: tx, hecha: false }); c.movimientos.push({ fecha: new Date().toISOString(), texto: `Actividad programada: ${tx}` }); auditar(`Programó una actividad en el caso ${c.id}`, 'casos'); },
-          async () => { await crear('actividades_caso', { caso_id: c.uuid, fecha: f, texto: tx }); await crear('movimientos_caso', { caso_id: c.uuid, texto: `Actividad programada: ${tx}` }); }, tras);
-      });
+      if (acc === 'tarea') formTarea({ tipo: 'caso', caso: c.id, asignado: c.responsable || yo.id }, tras);
       if (acc === 'pago' || acc === 'honorario') formFinanzas(acc, c.id, tras);
       if (acc === 'estado') estado(a.dataset.estado);
       if (acc === 'reabrir') estado('activo');
@@ -623,7 +654,7 @@
       if (e.target.id === 'cEstado') return estado(e.target.value);
       if (e.target.id === 'cResp') { const n = e.target.value || null; return hacer('Responsable actualizado', () => { c.responsable = n; c.movimientos.push({ fecha: new Date().toISOString(), texto: `Responsable: ${quien(n)}` }); auditar(`Asignó el caso ${c.id} a ${quien(n)}`, 'casos'); },
         () => editar('casos', c.uuid, { responsable_id: n }), tras); }
-      const ch = e.target.closest('[data-hecha]'); if (ch) { const [caso, a] = buscarAct(ch.dataset.hecha); if (a) { ch.disabled = true; marcarHecha(caso, a, tras); } }
+      const ch = e.target.closest('[data-hecha-t]'); if (ch) { ch.disabled = true; hacer(ch.checked ? '¡Hecha!' : 'La tarea volvió a pendientes', null, () => editar('tareas', ch.dataset.hechaT, { hecha: ch.checked }), tras); }
     };
   }
 
@@ -741,7 +772,7 @@
       if (e.target.closest('#finNuevo')) formFinanzas('pago');
       const b = e.target.closest('[data-borrar-fin]'); if (!b) return;
       const f = db.finanzas.find((x) => x.id === b.dataset.borrarFin);
-      if (!f || !confirm(`¿Eliminar este movimiento?\n\n${TIPO_FIN[f.tipo]} · ${f.concepto} · ${cop(f.valor)}\n\nQueda constancia en Equipo › Últimos cambios, pero el movimiento no se puede recuperar.`)) return;
+      if (!f || !confirm(`¿Eliminar este movimiento?\n\n${TIPO_FIN[f.tipo]} · ${f.concepto} · ${cop(f.valor)}\n\nEl movimiento no se puede recuperar.`)) return;
       hacer('Movimiento eliminado', () => { db.finanzas = db.finanzas.filter((x) => x !== f); auditar(`Eliminó el movimiento ${f.concepto} (${cop(f.valor)})`, 'finanzas'); }, () => borrar('finanzas', f.uuid));
     };
     pintar();
@@ -775,48 +806,76 @@
     f('valor').addEventListener('input', (e) => { const n = e.target.value.replace(/\D/g, '').slice(0, 12); e.target.value = n ? (+n).toLocaleString('es-CO') : ''; });
   }
 
-  // Equipo: qué falta asignar, qué tiene cada persona y los últimos cambios
+  // ===== Equipo: quién está, qué rol tiene, e invitar con un enlace (como en el panel de RG) =====
+  const MOTIVOS_INV = { ya_existe: 'Ese correo ya tiene una cuenta. Si la persona ya está en la lista, use «Nuevo enlace».', datos: 'Revise el nombre y el correo.',
+    no_autorizado: 'Solo un administrador puede invitar.', no_existe: 'Esa persona ya no está en el equipo.', sin_sesion: 'Su sesión venció: vuelva a entrar.' };
+  // La función "invitar" vive en Supabase (allí está la clave de servicio, nunca en el navegador) y devuelve un código de un solo uso
+  async function pedirEnlace(cuerpo) {
+    if (ses.expires_at * 1000 < Date.now() + 60000) await auth('refresh_token', { refresh_token: ses.refresh_token });
+    let r;
+    try {
+      r = await fetch(C.supabaseUrl + '/functions/v1/invitar', { method: 'POST', body: JSON.stringify(cuerpo),
+        headers: { apikey: C.supabaseKey, Authorization: 'Bearer ' + ses.access_token, 'Content-Type': 'application/json' } });
+    } catch (e) { throw new Error('No se pudo conectar con el servidor. Intente de nuevo.'); }
+    const d = await r.json().catch(() => ({}));
+    // 401 sin "motivo" lo da Supabase antes de llegar a la función (verificación JWT antigua activada)
+    if (!d.ok && r.status === 401 && !d.motivo) throw new Error('Supabase rechazó la sesión: en Edge Functions → invitar → Settings, desactive «Verify JWT with legacy secret».');
+    if (!d.ok) throw new Error(MOTIVOS_INV[d.motivo] || 'No se pudo crear el enlace. Intente de nuevo.');
+    return { email: d.email, url: location.origin + location.pathname + '#activar=' + d.tipo + ':' + d.codigo };
+  }
+  function mostrarEnlace(en, nombre) {
+    const texto = `Hola${nombre ? ' ' + primerNombre(nombre) : ''}, este es su acceso al panel de Litigar Group. Ábralo para crear su contraseña: ${en.url}`;
+    const d = dialogo('Enlace listo', `Enlace para ${esc(en.email)}`, `<p class="explica">Envíeselo solo a esta persona. Sirve una sola vez: al abrirlo crea su contraseña y entra. Si se vence, genere otro con «Nuevo enlace».</p>
+      <input class="enlace-caja" readonly value="${esc(en.url)}" aria-label="Enlace de acceso">
+      <div class="botonera"><button type="button" class="btn btn-primario" data-copiar>Copiar enlace</button><a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(texto)}">${ico('wa')}Enviar por WhatsApp</a></div>`, 'Listo', () => {});
+    $('[data-cancelar]', d).hidden = true;
+    $('[data-copiar]', d).onclick = (e) => (navigator.clipboard ? navigator.clipboard.writeText(en.url) : Promise.reject()).then(() => { e.target.textContent = '¡Copiado!'; },
+      () => { $('.enlace-caja', d).select(); toast('Selecciónelo y cópielo con Ctrl+C'); });
+  }
+  function modalInvitar() {
+    const d = dialogo('Equipo', 'Invitar a alguien', `
+      <label class="campo">Nombre y apellido<input name="nombre" required minlength="2" maxlength="120" autocomplete="off"></label>
+      <label class="campo">Correo<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
+      <fieldset class="roles-elegir"><legend>¿Qué hará en el panel?</legend>
+        ${[['abogado', 'Abogado', 'Toma solicitudes y lleva sus casos y tareas.'], ['asistente', 'Asistente', 'Reparte solicitudes, registra clientes y publica artículos.'], ['admin', 'Administrador', 'Todo, incluso finanzas y el equipo.']]
+          .map(([k, t, s], i) => `<label><input type="radio" name="rol" value="${k}" ${i === 0 ? 'checked' : ''}><span><strong>${t}</strong><small>${s}</small></span></label>`).join('')}</fieldset>`, 'Crear enlace', () => {
+      const nombre = $('[name=nombre]', d).value.trim(), btn = $('.modal-acciones .btn-oro', d);
+      btn.disabled = true; btn.textContent = 'Creando…';
+      pedirEnlace({ nombre, email: $('[name=email]', d).value.trim(), rol: $('[name=rol]:checked', d).value })
+        .then((en) => { d.close(); mostrarEnlace(en, nombre); return cargar().then(() => { nav(); if (!enFicha) pintarVista(); }); })
+        .catch((e) => { toast(e.message); btn.disabled = false; btn.textContent = 'Crear enlace'; });
+      return false;
+    });
+  }
+
   VISTAS.equipo = (v) => {
-    const admins = db.equipo.filter((u) => u.rol === 'admin').length;
+    const admin = puede('equipo'), admins = db.equipo.filter((u) => u.rol === 'admin').length;
     // Nunca uno mismo ni el último administrador: el panel quedaría sin quien lo gestione
-    const quitable = (u) => puede('equipo') && u.id !== yo.id && !(u.rol === 'admin' && admins < 2);
-    const sinCita = porTomar(), sinCaso = db.casos.filter((c) => !c.responsable && c.estado !== 'cerrado');
-    const carga = (u) => { const act = db.casos.filter((c) => c.responsable === u.id && c.estado !== 'cerrado'), venc = pendientes(act).filter((a) => a.fecha < dia()).length;
-      return `${plural(db.citas.filter((c) => c.asignado === u.id && EN_CURSO.includes(c.estado)).length, 'solicitud', 'solicitudes')} · ${plural(act.length, 'caso activo', 'casos activos')}${venc ? ` · <span class="rojo">${plural(venc, 'vencida')}</span>` : ''}`; };
-    v.innerHTML = `<section class="bloque"><div class="bloque-cab"><h2>Por asignar</h2><span class="nota-vista">Elija quién lo atiende</span></div>
-      ${sinCita.length || sinCaso.length ? `<ul class="tareas">
-        ${sinCita.map((c) => `<li><span data-abrir="cita:${esc(c.id)}" tabindex="0"><strong>${esc(nombreCita(c))}</strong><small>Solicitud · ${esc(servCita(c)) || 'Consulta general'} · ${hace(c.creada)}</small></span>
-          <select data-asig-cita="${esc(c.id)}" aria-label="Asignar la solicitud de ${esc(nombreCita(c))}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}
-        ${sinCaso.map((c) => `<li><span data-abrir="caso:${esc(c.id)}" tabindex="0"><strong>${esc(c.titulo)}</strong><small>Caso sin responsable · ${esc(clienteDe(c).nombre || '')}</small></span>
-          <select data-asig-caso="${esc(c.id)}" aria-label="Asignar el caso ${esc(c.id)}">${opcPersonas(abogados(), '', 'Asignar a…')}</select></li>`).join('')}</ul>`
-        : '<div class="vacio-caja">Todo está asignado.</div>'}</section>
-      <section class="bloque"><div class="bloque-cab"><h2>Personas</h2></div>
-      <div class="personas">${db.equipo.map((u) => `<article class="persona"><span class="avatar">${iniciales(u.nombre)}</span><div><h3>${esc(u.nombre)}</h3><p>${esc(u.correo)}</p>
-        <div class="etiquetas"><span class="rol-${u.rol}">${ROLES[u.rol]}</span>${u.areas.map((a) => `<span>${esc(areaCorta(a))}</span>`).join('')}</div>
-        ${u.rol !== 'asistente' ? `<p class="carga">${carga(u)}</p>` : ''}
-        ${quitable(u) ? `<button type="button" class="btn-quitar" data-quitar-u="${esc(u.id)}">Quitar del equipo</button>` : ''}</div></article>`).join('')}</div></section>
-      <section class="bloque"><div class="bloque-cab"><h2>Últimos cambios</h2><span class="nota-vista">Los anota la base de datos sola; nadie puede borrarlos</span></div>
-        ${db.auditoria.length ? `<ul class="tareas">${db.auditoria.slice(0, 15).map((a) => `<li><span class="avatar mini${a.quienId ? '' : ' sitio'}">${a.quienId ? iniciales(a.quien) : 'SW'}</span><span><strong>${esc(a.quien)}</strong><small>${esc(a.accion)}</small></span><time>${hace(a.fecha)}</time></li>`).join('')}</ul>`
-          : '<div class="vacio-caja">Todavía no hay cambios registrados.</div>'}</section>
-      <div class="rejilla">
-        <section class="tarjeta"><header><h2>Añadir a una persona</h2></header>
-          <p class="explica" style="margin:0">Las cuentas nuevas se crean en Supabase (Authentication → Users) y luego se les asigna el rol. Pida este paso a quien administra la plataforma.</p></section>
-        <section class="tarjeta"><header><h2>Qué puede hacer cada rol</h2></header><ul class="roles">
-          <li><strong>Administrador</strong>Todo: asigna, ve finanzas y gestiona el equipo.</li>
-          <li><strong>Abogado</strong>Toma solicitudes de la bandeja y lleva sus propios casos.</li>
-          <li><strong>Asistente</strong>Reparte las solicitudes, registra clientes y publica artículos; no ve casos.</li></ul></section>
-      </div>`;
+    const quitable = (u) => admin && u.id !== yo.id && !(u.rol === 'admin' && admins < 2);
+    const nT = (u) => db.tareas.filter((t) => !t.hecha && t.asignado === u.id).length, nC = (u) => db.casos.filter((c) => c.responsable === u.id && c.estado !== 'cerrado').length;
+    v.innerHTML = `${admin ? `<section class="eq-invitar"><div><h2>¿Alguien nuevo en la firma?</h2><p>Escriba su nombre, su correo y qué hará. El panel le da un enlace para enviárselo por WhatsApp: con él crea su contraseña y entra.</p></div>
+        <button type="button" class="btn btn-oro btn-grande" id="eqInvitar">${ico('mas')}Invitar a alguien</button></section>` : ''}
+      <ul class="eq-lista">${db.equipo.map((u) => `<li><span class="avatar">${iniciales(u.nombre)}</span>
+        <div class="eq-quien"><strong>${esc(u.nombre)}${u.id === yo.id ? ' <span class="tenue">(usted)</span>' : ''}</strong><small>${esc(u.correo)}</small></div>
+        <div class="eq-num"><b>${nT(u)}</b><span>tareas</span></div><div class="eq-num"><b>${nC(u)}</b><span>casos</span></div>
+        <div class="eq-rol">${admin && u.id !== yo.id ? `<select data-rol="${esc(u.id)}" aria-label="Rol de ${esc(u.nombre)}">${opciones(ROLES, u.rol)}</select>` : `<span class="etq-rol rol-${u.rol}">${ROLES[u.rol]}</span>`}</div>
+        <div class="eq-acc">${admin && u.id !== yo.id ? `<button type="button" class="btn btn-borde btn-sm" data-enlace="${esc(u.id)}" title="Para quien olvidó su contraseña o no alcanzó a usar su enlace">Nuevo enlace</button>` : ''}
+          ${quitable(u) ? `<button type="button" class="btn-x" data-quitar-u="${esc(u.id)}" title="Quitar del equipo" aria-label="Quitar a ${esc(u.nombre)} del equipo">×</button>` : ''}</div></li>`).join('')}</ul>`;
     v.onchange = (e) => {
-      const sc = e.target.closest('[data-asig-cita]'), sk = e.target.closest('[data-asig-caso]'), u = e.target.value;
-      if ((!sc && !sk) || !u) return; e.target.disabled = true;
-      if (sc) asignarCita(db.citas.find((x) => x.id === sc.dataset.asigCita), u);
-      else { const c = db.casos.find((x) => x.id === sk.dataset.asigCaso);
-        hacer(`Caso asignado a ${quien(u)}`, null, () => editar('casos', c.uuid, { responsable_id: u })); }
+      const s = e.target.closest('[data-rol]'); if (!s) return;
+      const u = db.equipo.find((x) => x.id === s.dataset.rol);
+      if (u.rol === 'admin' && admins < 2) { toast('Debe quedar al menos un administrador'); s.value = u.rol; return; }
+      s.disabled = true;
+      hacer(`${u.nombre} ahora es ${ROLES[s.value].toLowerCase()}`, null, () => editar('perfiles', u.id, { rol: s.value }));
     };
     v.onclick = (e) => {
+      if (e.target.closest('#eqInvitar')) { modalInvitar(); return; }
+      const en = e.target.closest('[data-enlace]');
+      if (en) { const u = db.equipo.find((x) => x.id === en.dataset.enlace); en.disabled = true;
+        pedirEnlace({ usuario_id: u.id }).then((r) => mostrarEnlace(r, u.nombre), (err) => toast(err.message)).finally(() => { en.disabled = false; }); return; }
       const b = e.target.closest('[data-quitar-u]'); if (!b) return;
       const u = db.equipo.find((x) => x.id === b.dataset.quitarU); if (!u || !quitable(u)) return;
-      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes y casos se conservan; reasígnelos desde cada ficha.\n\nSu cuenta no se borra: se desactiva y se puede reactivar desde Supabase.`)) return;
+      if (!confirm(`¿Quitar a ${u.nombre} del equipo?\n\nPierde el acceso al panel de inmediato. Sus solicitudes, casos y tareas se conservan; reasígnelos desde cada ficha.`)) return;
       b.disabled = true;
       hacer(`${u.nombre} ya no tiene acceso al panel`, null, () => editar('perfiles', u.id, { activo: false }));
     };
@@ -925,34 +984,48 @@
   });
   $('#menuMovil').addEventListener('click', () => $('#lateral').classList.toggle('abierto'));
 
-  // Enlaces de invitación y recuperación: Supabase vuelve con la sesión en el hash (#access_token=…&type=invite).
+  // Pantalla para crear la contraseña (la escribe solo la persona; nunca se guarda en el navegador)
+  function pantallaClave(tipo, u) {
+    fa.innerHTML = `<p style="margin:0;text-align:left"><strong>${tipo === 'recovery' ? 'Cree una contraseña nueva' : 'Bienvenido al panel: cree su contraseña'}</strong><br><small>${esc(u.email)}</small></p>
+      <label>Contraseña<input type="password" id="clave1" required minlength="8" autocomplete="new-password"></label>
+      <label>Repita la contraseña<input type="password" id="clave2" required minlength="8" autocomplete="new-password"></label>
+      <button class="btn btn-primario" type="submit">Guardar contraseña y entrar</button><p class="acceso-msj" id="accesoMsj" role="alert"></p>`;
+    const m2 = $('#accesoMsj', fa);
+    fa.addEventListener('submit', async (e) => {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const p1 = $('#clave1').value, p2 = $('#clave2').value;
+      if (p1.length < 8) { m2.textContent = 'Use al menos 8 caracteres.'; return; }
+      if (p1 !== p2) { m2.textContent = 'Las contraseñas no coinciden.'; return; }
+      try {
+        await pedir('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: p1 }) }, ses.access_token);
+        fa.reset(); await abrirSesion();
+      } catch (err) { m2.textContent = err.message; }
+    }, true);
+  }
+  const guardarSes = () => { try { sessionStorage.setItem(SES, JSON.stringify(ses)); } catch (e) {} };
+  const vencido = 'El enlace venció o ya se usó. Pida uno nuevo a quien administra el panel.';
   const h = new URLSearchParams(location.hash.slice(1));
-  if (CONFIGURADO && (h.get('access_token') || h.get('error_code'))) {
-    history.replaceState(null, '', location.pathname); // no dejar el token en la barra de direcciones
+  // Enlace creado en Equipo → Invitar: #activar=invite:código o #activar=recovery:código
+  const act = /^#activar=(invite|recovery):([\w-]+)$/.exec(location.hash);
+  if (CONFIGURADO && act) {
+    history.replaceState(null, '', location.pathname); // no dejar el código en la barra de direcciones
+    msj.textContent = 'Abriendo su enlace…';
+    pedir('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: act[1], token_hash: act[2] }) }).then((s) => {
+      ses = Object.assign({}, s, { expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (+s.expires_in || 3600) }); guardarSes();
+      msj.textContent = ''; pantallaClave(act[1], s.user);
+    }).catch(() => { olvidarSesion(); msj.textContent = vencido; });
+  } else if (CONFIGURADO && (h.get('access_token') || h.get('error_code'))) {
+    // Enlaces que envía Supabase por correo ("¿Olvidó su contraseña?"): vuelven con la sesión en el hash
+    history.replaceState(null, '', location.pathname);
     if (h.get('error_code')) {
-      msj.textContent = h.get('error_code') === 'otp_expired' ? 'El enlace venció o ya se usó. Pida uno nuevo con "¿Olvidó su contraseña?".' : 'El enlace no es válido: ' + (h.get('error_description') || h.get('error_code'));
+      msj.textContent = h.get('error_code') === 'otp_expired' ? vencido : 'El enlace no es válido: ' + (h.get('error_description') || h.get('error_code'));
     } else {
       ses = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Math.floor(Date.now() / 1000) + (+h.get('expires_in') || 3600) };
       pedir('/auth/v1/user', {}, ses.access_token).then((u) => {
-        ses.user = u; try { sessionStorage.setItem(SES, JSON.stringify(ses)); } catch (e) {}
+        ses.user = u; guardarSes();
         if (!['invite', 'recovery', 'signup'].includes(h.get('type'))) return abrirSesion();
-        // Pantalla para crear la contraseña (la escribe solo la persona; nunca se guarda en el navegador)
-        fa.innerHTML = `<p style="margin:0;text-align:left"><strong>${h.get('type') === 'recovery' ? 'Nueva contraseña' : 'Cree su contraseña'}</strong><br><small>${esc(u.email)}</small></p>
-          <label>Contraseña<input type="password" id="clave1" required minlength="8" autocomplete="new-password"></label>
-          <label>Repita la contraseña<input type="password" id="clave2" required minlength="8" autocomplete="new-password"></label>
-          <button class="btn btn-primario" type="submit">Guardar contraseña y entrar</button><p class="acceso-msj" id="accesoMsj" role="alert"></p>`;
-        const m2 = $('#accesoMsj', fa);
-        fa.addEventListener('submit', async (e) => {
-          e.preventDefault(); e.stopImmediatePropagation();
-          const p1 = $('#clave1').value, p2 = $('#clave2').value;
-          if (p1.length < 8) { m2.textContent = 'Use al menos 8 caracteres.'; return; }
-          if (p1 !== p2) { m2.textContent = 'Las contraseñas no coinciden.'; return; }
-          try {
-            await pedir('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: p1 }) }, ses.access_token);
-            fa.reset(); await abrirSesion();
-          } catch (err) { m2.textContent = err.message; }
-        }, true);
-      }).catch(() => { olvidarSesion(); msj.textContent = 'El enlace venció o ya se usó. Pida uno nuevo con "¿Olvidó su contraseña?".'; });
+        pantallaClave(h.get('type'), u);
+      }).catch(() => { olvidarSesion(); msj.textContent = vencido; });
     }
   }
 
@@ -974,5 +1047,5 @@
   addEventListener('hashchange', () => { const m = location.hash.slice(1); if (yo && VISTAS[m] && m !== actual) ir(m); });
 
   let guardada = null; try { guardada = JSON.parse(sessionStorage.getItem(SES)); } catch (e) {}
-  if (h.get('access_token')) { /* lo maneja el bloque anterior */ } else if (CONFIGURADO && guardada) { ses = guardada; abrirSesion().catch((err) => { olvidarSesion(); msj.textContent = err.message; }); }
+  if (h.get('access_token') || act) { /* lo maneja el bloque anterior */ } else if (CONFIGURADO && guardada) { ses = guardada; abrirSesion().catch((err) => { olvidarSesion(); msj.textContent = err.message; }); }
 })();
