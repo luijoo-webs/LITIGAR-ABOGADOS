@@ -1062,3 +1062,38 @@ h2 { font-size: clamp(1.5rem, 2.7vw, 2.25rem); font-weight: 700; text-transform:
 .c3-ico { width: 40%; fill: none; stroke: var(--oro); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px rgba(201, 164, 76, .45)); opacity: 0; transform: scale(.6); transition: opacity .8s .6s var(--ease), transform .9s .6s var(--resorte); }
 .c3.gira .c3-ico { opacity: 1; transform: none; animation: flotar-y 5s 1.6s ease-in-out infinite; }
 .pt h3 + h3 { margin-top: -4px; }
+
+/* ===== Sitio corporativo (2026-12): fotos que rotan, servicios con WhatsApp, sección Hablemos ===== */
+.hero-foto img, .contacto-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.4s var(--ease); }
+.hero-foto img.activa, .contacto-foto img.activa { opacity: 1; }
+.hero-foto img { object-position: 50% 15%; filter: saturate(.6) brightness(.68) contrast(1.05); animation: none; }
+.hero-sello b { font: inherit; }
+.contacto-foto img { object-position: 50% 20%; filter: saturate(.85) brightness(.9); }
+.contacto-foto:hover img { transform: none; }
+.servicios-cab { display: grid; grid-template-columns: 1.3fr .7fr; gap: clamp(24px, 5vw, 72px); align-items: end; margin-bottom: clamp(36px, 5vw, 64px); }
+.servicios-foto { margin: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r); box-shadow: 0 30px 60px -36px rgba(8, 17, 30, .6); }
+.servicios-foto img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+.producto-media.con-imagen img { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+.producto-media.con-imagen::before { display: none; }
+.producto-media.con-imagen::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(8, 17, 30, .55), transparent 55%); }
+a.producto-add { text-decoration: none; }
+.producto-add svg { width: 20px; height: 20px; fill: currentColor; stroke: none; color: var(--oro); }
+.temas-wa { list-style: none; margin: 0 0 24px; padding: 0; border-top: 1px solid var(--linea); }
+.temas-wa a { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--linea); color: var(--tinta); text-decoration: none; transition: background .25s, padding .25s; }
+.temas-wa a:hover { background: var(--papel-2); padding-inline: 12px; }
+.temas-wa svg { flex: none; color: #1f9d55; }
+.cajon .btn svg, .perfil-btns .btn svg { vertical-align: -3px; }
+.firma-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: clamp(20px, 3vw, 40px); margin-top: clamp(32px, 4vw, 56px); }
+.firma-extra article { padding-top: 18px; border-top: 2px solid var(--oro); }
+.firma-extra ul { margin: 0; padding-left: 18px; }
+.hablemos { padding: clamp(64px, 8vw, 110px) 0; }
+.hablemos-in { display: grid; grid-template-columns: 1.2fr .8fr; gap: clamp(28px, 5vw, 80px); align-items: center; }
+.hablemos-acciones { display: grid; justify-items: start; gap: 16px; }
+.btn-grande { padding: 20px 30px; font-size: 1.05rem; gap: 12px; }
+.hablemos-tel { margin: 0; color: var(--claro-2); }
+.hablemos-tel a { color: #fff; }
+@media (max-width: 800px) {
+  .servicios-cab, .hablemos-in { grid-template-columns: 1fr; }
+  .hero-foto img { object-position: 55% 10%; opacity: 0; }
+  .hero-foto img.activa { opacity: .6; }
+}

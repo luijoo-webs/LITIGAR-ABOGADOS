@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Litigar Group | Abogados &amp; Asociados · Valledupar</title>
-<meta name="description" content="Firma de abogados y contadores especialistas en Derecho y Finanzas. Familia, Laboral, Civil, Seguridad Social y Tributario. Inicie su consulta en línea.">
+<meta name="description" content="Firma de abogados y contadores en Valledupar, con atención virtual en todo el país. Familia, Laboral, Penal, Civil, Seguridad Social y Tributario. Escríbenos por WhatsApp.">
 <meta name="theme-color" content="#0B1626">
 <link rel="icon" href="assets/img/litigar-logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Montserrat:wght@500..800&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="assets/img/fotos/gustavo-brazos.jpg">
-<link rel="stylesheet" href="assets/css/sitio.css?v=20">
+<link rel="preload" as="image" href="assets/img/fotos/gustavo-frente.jpg">
+<link rel="stylesheet" href="assets/css/sitio.css?v=21">
 </head>
 <body>
 <div class="progreso" id="progreso" aria-hidden="true"></div>
@@ -39,38 +39,37 @@
       <a href="#" data-wa class="icono-btn" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.4 4.8 5-1.3A9.8 9.8 0 1 0 12 2.2Zm0 17.8a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.3-.3Z"/></svg>
       </a>
-      <button type="button" class="icono-btn carrito-btn" id="carritoBtn" aria-label="Ver mi solicitud"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2L5 8Zm4 0V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="cta-cuenta" id="ctaCuenta" hidden></span></button>
-      <a href="#cita" class="btn btn-oro btn-sm cabecera-cta">Agendar cita</a>
+      <a href="#" data-wa="Hola, quiero agendar una cita con Litigar." target="_blank" rel="noopener" class="btn btn-oro btn-sm cabecera-cta">Agendar cita</a>
     </div>
   </div>
 </header>
 
 <main id="contenido">
 
-<!-- INICIO: una frase, un botón y un anillo geométrico que gira -->
+<!-- INICIO: las fotos del equipo van rotando detrás del titular -->
 <section class="hero" id="inicio">
-  <figure class="hero-foto">
-    <img src="assets/img/fotos/gustavo-brazos.jpg" width="960" height="1280" alt="Dr. Gustavo Andrés Chaves Calderón, socio fundador de Litigar Group" fetchpriority="high">
+  <figure class="hero-foto" id="heroFotos">
+    <img class="activa" src="assets/img/fotos/gustavo-frente.jpg" width="1000" height="1333" alt="Equipo de Litigar Group" fetchpriority="high">
   </figure>
   <div class="contenedor hero-in">
-    <p class="hero-sello entra"><span aria-hidden="true"></span>Litigar Group · Abogados &amp; Contadores</p>
-    <h1 class="hero-titulo" aria-label="Defendemos su familia, su trabajo, su empresa, su libertad, su patrimonio y su pensión">
+    <p class="hero-sello entra"><span aria-hidden="true"></span><b id="heroSello">Litigar Group · Abogados &amp; Contadores</b></p>
+    <h1 class="hero-titulo" id="heroTitulo" aria-label="Defendemos tu familia, tu trabajo, tu empresa, tu libertad, tu patrimonio y tu pensión">
       <span class="linea" aria-hidden="true"><span>Defendemos</span></span>
-      <span class="linea" aria-hidden="true"><span>su <span class="rota" id="rota"></span></span></span>
+      <span class="linea" aria-hidden="true"><span>tu <span class="rota" id="rota"></span></span></span>
     </h1>
-    <p class="hero-bajada entra">Derecho y finanzas en un mismo equipo. Le decimos con franqueza sus posibilidades antes de empezar.</p>
+    <p class="hero-bajada entra" id="heroBajada">Derecho y finanzas en un mismo equipo. Te decimos con franqueza tus posibilidades antes de empezar.</p>
     <div class="hero-acciones entra">
-      <a href="#cita" class="btn btn-oro">Cuéntenos su caso <span class="f" aria-hidden="true">↗</span></a>
-      <a href="#" data-wa target="_blank" rel="noopener" class="btn btn-claro">Escríbanos por WhatsApp</a>
+      <a href="#" data-wa="Hola, quiero contarles mi caso." target="_blank" rel="noopener" class="btn btn-oro">Cuéntanos tu caso <span class="f" aria-hidden="true">↗</span></a>
+      <a href="#areas" class="btn btn-claro">Ver servicios</a>
     </div>
     <div class="hero-rayas entra" id="heroRayas" aria-hidden="true"></div>
   </div>
   <a href="#firma" class="hero-bajar" aria-label="Bajar a la firma"><span></span></a>
 </section>
 
-<!-- CIFRAS: anillos que se encienden por segmentos sobre foto -->
+<!-- CIFRAS -->
 <section class="cifras3" aria-label="Litigar en cifras">
-  <figure class="cifras3-foto" aria-hidden="true"><img src="assets/img/fotos/gustavo-libro.jpg" alt="" loading="lazy"></figure>
+  <figure class="cifras3-foto" aria-hidden="true"><img id="cifrasFoto" src="assets/img/fotos/oficina-reunion.jpg" alt="" loading="lazy"></figure>
   <span class="cifras3-luz" aria-hidden="true"></span>
   <div class="contenedor cifras3-in">
     <div class="cifras3-intro revelar">
@@ -78,51 +77,54 @@
       <p class="cifras3-frase">Un equipo cercano, <em>atento a cada caso.</em></p>
     </div>
     <dl class="cifras3-lista">
-      <div class="c3" data-seg="6"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="odo" data-v="6">6</span></dt><dd>Profesionales en el equipo</dd></div>
-      <div class="c3" data-seg="6"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="odo" data-v="6">6</span></dt><dd>Áreas de práctica</dd></div>
+      <div class="c3" id="c3Equipo" data-seg="6"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="odo" data-v="6">6</span></dt><dd>Profesionales en el equipo</dd></div>
+      <div class="c3" id="c3Areas" data-seg="6"><dt><span class="c3-anillo" aria-hidden="true"></span><span class="odo" data-v="6">6</span></dt><dd>Áreas de práctica</dd></div>
       <div class="c3" data-seg="0"><dt><span class="c3-anillo" aria-hidden="true"></span><svg class="c3-ico" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M7 24h34M24 7c5 5 7 11 7 17s-2 12-7 17c-5-5-7-11-7-17s2-12 7-17z"/></svg></dt><dd>Atención virtual en todo el país</dd></div>
     </dl>
   </div>
 </section>
 
-<!-- FIRMA: titular editorial, socios fundadores, foto con marco y tres pilares -->
+<!-- FIRMA: los tres socios en la foto de grupo -->
 <section class="seccion firma firma2" id="firma">
   <span class="firma2-panel" aria-hidden="true"></span>
   <div class="contenedor firma2-grid">
     <div class="firma2-texto">
       <p class="eyebrow revelar">La firma</p>
-      <h2 class="firma2-titulo revelar">Abogados y contadores <em>en un mismo equipo.</em></h2>
-      <p class="firma2-lead revelar">Fundada por el Dr. Gustavo Andrés Chaves Calderón y el contador Luis David Mieles Castilla. Su caso jurídico y contable en un solo lugar, con un servicio humano y el respaldo de la marca Litigar Group.</p>
-      <a href="#equipo" class="btn btn-tinta revelar">Conozca al equipo <span class="f" aria-hidden="true">↗</span></a>
+      <h2 class="firma2-titulo revelar" id="firmaTitulo">Abogados y contadores <em>en un mismo equipo.</em></h2>
+      <p class="firma2-lead revelar" id="firmaTexto"></p>
+      <a href="#equipo" class="btn btn-tinta revelar">Conoce al equipo <span class="f" aria-hidden="true">↗</span></a>
     </div>
     <div class="firma2-visual">
       <span class="firma2-marco" aria-hidden="true" data-vel="0.05"></span>
       <figure class="foto firma2-foto cortina">
-        <img src="assets/img/fotos/gustavo-diploma.jpg" loading="lazy" alt="Dr. Gustavo Andrés Chaves Calderón junto a su diploma de especialista">
+        <img id="firmaFoto" src="assets/img/fotos/equipo-tres.jpg" loading="lazy" alt="Socios de Litigar Group">
       </figure>
       <blockquote class="firma2-cita revelar" data-vel="-0.06">
         <span aria-hidden="true">“</span>
-        <p>Le explicamos con franqueza sus posibilidades.</p>
+        <p id="firmaCita"></p>
       </blockquote>
       <p class="firma2-coord" aria-hidden="true"><span>Valledupar · Colombia</span><span>10°28′ N · 73°15′ O</span></p>
     </div>
   </div>
   <div class="contenedor">
-    <ol class="pilares">
-      <li class="pilar revelar"><span class="pilar-n">01</span><strong>Abogados y contadores</strong><p>Lo jurídico y lo contable, resueltos por el mismo equipo.</p></li>
-      <li class="pilar revelar"><span class="pilar-n">02</span><strong>Servicio humano</strong><p>Le escuchamos y le decimos sus posibilidades antes de empezar.</p></li>
-      <li class="pilar revelar"><span class="pilar-n">03</span><strong>Atención virtual permanente</strong><p>Desde Valledupar, para clientes de todo el país.</p></li>
-    </ol>
+    <ol class="pilares" id="pilares"></ol>
+    <div class="firma-extra" id="firmaExtra" hidden></div>
   </div>
   <div class="palabras" aria-hidden="true"><div class="palabras-pista" id="palabras"></div></div>
 </section>
 
-<!-- SERVICIOS: cajas con ícono; cada una abre su formulario -->
+<!-- SERVICIOS: cada uno lleva a WhatsApp con el nombre del servicio -->
 <section class="seccion servicios" id="areas">
   <div class="contenedor">
-    <h2 class="titulo-linea revelar">Nuestros servicios</h2>
+    <div class="servicios-cab">
+      <div>
+        <h2 class="titulo-linea revelar">Nuestros servicios</h2>
+        <p class="servicios-lead revelar">Abogados y contadores atendiendo tu caso desde nuestra oficina en Valledupar y de forma virtual en todo el país. Elige un servicio y escríbenos: te responde una persona del equipo.</p>
+      </div>
+      <figure class="servicios-foto foto cortina"><img id="servFoto" src="assets/img/fotos/oficina-escritorio.jpg" loading="lazy" alt="El equipo de Litigar trabajando en la oficina"></figure>
+    </div>
     <div class="servicios-grid" id="galeria"></div>
-    <p class="centrado"><a href="#cita" class="btn btn-tinta">Pedir cita o cotización <span class="f" aria-hidden="true">↗</span></a></p>
+    <p class="centrado"><a href="#" data-wa="Hola, tengo un caso y no sé qué servicio necesito." target="_blank" rel="noopener" class="btn btn-tinta">¿No encuentras tu caso? Escríbenos <span class="f" aria-hidden="true">↗</span></a></p>
   </div>
 </section>
 
@@ -134,7 +136,7 @@
   </div>
 </section>
 
-<!-- EQUIPO: espacios para las fotos oficiales (nunca stock) -->
+<!-- EQUIPO: solo fotos oficiales de la firma (nunca stock) -->
 <section class="seccion equipo-seccion" id="equipo">
   <div class="contenedor">
     <h2 class="titulo-linea revelar">Nuestro equipo</h2>
@@ -142,10 +144,10 @@
   </div>
 </section>
 
-<!-- ARTÍCULOS: cabecera fotográfica con texto superpuesto -->
+<!-- ARTÍCULOS -->
 <section class="articulos-seccion" id="conocimiento">
   <div class="articulos-cabeza">
-    <img src="assets/img/fotos/gustavo-lectura.jpg" loading="lazy" alt="">
+    <img id="artFoto" src="assets/img/fotos/gustavo-lectura.jpg" loading="lazy" alt="">
     <div class="contenedor">
       <h2 class="titulo-linea claro revelar">Artículos</h2>
     </div>
@@ -156,84 +158,45 @@
   </div>
 </section>
 
-<!-- SOLICITUD: cita o cotización, con los servicios del carrito (guarda con solicitar_cita) -->
-<section class="cita" id="cita">
-  <div class="contenedor cita-grid">
-    <div class="cita-intro">
-      <h2 class="titulo-linea claro revelar">Pida su cita o cotización</h2>
-      <p class="cita-lead revelar">Le contactamos para confirmar la cita o enviarle la cotización.</p>
+<!-- ESCRÍBENOS: el contacto es por WhatsApp -->
+<section class="cita hablemos" id="escribenos">
+  <div class="contenedor hablemos-in">
+    <div>
+      <h2 class="titulo-linea claro revelar">Hablemos de tu caso</h2>
+      <p class="cita-lead revelar">Escríbenos por WhatsApp y una persona del equipo te responde. Te decimos con franqueza tus posibilidades antes de empezar.</p>
       <ul class="cita-puntos">
         <li class="revelar">Presencial, videollamada o llamada</li>
-        <li class="revelar">Código de seguimiento al enviar</li>
+        <li class="revelar">Sin compromiso</li>
         <li class="revelar">Valledupar y todo el país</li>
       </ul>
-      <figure class="movil-caja revelar" aria-hidden="true">
-        <div class="movil"><div class="movil-pantalla"><span class="movil-isla"></span><b class="movil-hora">9:41</b><span class="movil-fecha" id="movilFecha">lunes, 24 de noviembre</span>
-          <div class="noti noti-1"><img src="assets/img/litigar-logo.jpg" alt=""><div><small>Litigar Group · ahora</small><b>Recibimos su solicitud</b><span>Una persona del equipo le contactará.</span></div></div>
-          <div class="noti noti-2"><img src="assets/img/litigar-logo.jpg" alt=""><div><small>Litigar Group · ahora</small><b>Su cita quedó confirmada</b><span>Videollamada · jueves, 10:00 a. m.</span></div></div>
-        </div></div>
-      </figure>
     </div>
-    <form class="cita-form revelar" id="citaForm" novalidate>
-      <div class="cita-cuerpo" id="citaCuerpo">
-        <div class="tipo" role="radiogroup" aria-label="Tipo de solicitud">
-          <label><input type="radio" name="tipo" value="cita" checked><span>Agendar cita</span></label>
-          <label><input type="radio" name="tipo" value="cotizacion"><span>Pedir cotización</span></label>
-          <i class="tipo-marca" aria-hidden="true"></i>
-        </div>
-        <div class="cita-bloque">
-          <p class="cita-etq">Servicios de interés <span class="cuenta-mini" id="citaCuenta"></span></p>
-          <ul class="chips" id="citaServicios"></ul>
-          <p class="cita-vacio" id="citaVacio">Ninguno todavía. <a href="#areas">Explore los servicios</a> y agréguelos, o cuéntenos en el mensaje.</p>
-        </div>
-        <div class="campo"><label for="c-nombre">Nombre y apellido *</label><input id="c-nombre" maxlength="100" autocomplete="name" required></div>
-        <div class="campos-dos">
-          <div class="campo"><label for="c-correo">Correo electrónico *</label><input id="c-correo" type="email" maxlength="120" autocomplete="email" required></div>
-          <div class="campo"><label for="c-tel">Teléfono *</label><input id="c-tel" type="tel" maxlength="20" autocomplete="tel" required></div>
-        </div>
-        <div class="solo-cita" id="soloCita">
-          <fieldset class="cita-bloque modalidad">
-            <legend class="cita-etq">¿Cómo prefiere la cita?</legend>
-            <div class="modos">
-              <label class="modo"><input type="radio" name="modalidad" value="presencial"><span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 21V9l8-6 8 6v12M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Presencial</span></label>
-              <label class="modo"><input type="radio" name="modalidad" value="videollamada" checked><span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Videollamada</span></label>
-              <label class="modo"><input type="radio" name="modalidad" value="llamada"><span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Llamada</span></label>
-            </div>
-          </fieldset>
-          <div class="campos-dos">
-            <div class="campo"><label for="c-fecha">Fecha preferida</label><input id="c-fecha" type="date"></div>
-            <div class="campo"><label for="c-franja">Franja</label><select id="c-franja"><option value="">Sin preferencia</option><option value="manana">Mañana</option><option value="tarde">Tarde</option></select></div>
-          </div>
-        </div>
-        <div class="campo"><label for="c-mensaje">Mensaje breve *</label><textarea id="c-mensaje" required maxlength="2000" rows="4" placeholder="Cuéntenos qué quiere resolver o en qué podemos ayudarle"></textarea></div>
-        <label class="consentimiento"><input type="checkbox" id="c-consent"><span>Autorizo a Litigar Group S.A.S. a tratar mis datos personales para atender esta solicitud, de acuerdo con la <button type="button" data-modal="datos">política de tratamiento de datos</button>. *</span></label>
-        <div class="trampa" aria-hidden="true"><label>No llenar este campo<input id="c-web" tabindex="-1" autocomplete="off"></label></div>
-        <p class="obligatorios" id="citaNota">Los campos con * son obligatorios. La fecha es una preferencia; la cita queda confirmada cuando el equipo le contacte.</p>
-        <p class="error" id="citaError" role="alert"></p>
-        <button class="btn btn-oro btn-enviar" type="submit"><span id="citaBoton">Enviar solicitud</span> <span class="f" aria-hidden="true">→</span></button>
-      </div>
-    </form>
+    <div class="hablemos-acciones revelar">
+      <a href="#" data-wa="Hola, quiero agendar una cita con Litigar." target="_blank" rel="noopener" class="btn btn-oro btn-grande">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.4 4.8 5-1.3A9.8 9.8 0 1 0 12 2.2Zm0 17.8a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.3-.3Z"/></svg>
+        Escribir por WhatsApp</a>
+      <p class="hablemos-tel" id="hablemosTel"></p>
+    </div>
   </div>
 </section>
 
-<!-- CONTACTO: foto de oficina a media página -->
+<!-- CONTACTO: las fotos del equipo al teléfono van rotando -->
 <section class="contacto" id="contacto">
-  <figure class="contacto-foto">
-    <img src="assets/img/fotos/gustavo-telefono.jpg" loading="lazy" alt="Dr. Gustavo Andrés Chaves Calderón atendiendo una llamada">
+  <figure class="contacto-foto" id="contactoFotos">
+    <img class="activa" src="assets/img/fotos/gustavo-llamada.jpg" loading="lazy" alt="Equipo de Litigar atendiendo llamadas">
   </figure>
   <div class="contacto-texto">
     <h2 class="titulo-linea claro">Contacto</h2>
     <ul class="canales" id="canales"></ul>
     <p class="eyebrow claro faqs-titulo">Preguntas frecuentes</p>
     <div class="acordeon" id="faqs"></div>
-    <p class="nota-prov claro">Respuestas orientativas; no reemplazan la revisión de su caso.</p>
+    <p class="nota-prov claro">Respuestas orientativas; no reemplazan la revisión de tu caso.</p>
   </div>
 </section>
 
 <ul class="garantias-franja contenedor" aria-label="Compromisos">
-  <li><strong>Confidencialidad</strong><span>Su información solo la ve el equipo.</span></li>
+  <li><strong>Confidencialidad</strong><span>Tu información solo la ve el equipo.</span></li>
   <li><strong>Datos protegidos</strong><span>Tratamiento según la Ley 1581 de 2012.</span></li>
-  <li><strong>Sin compromiso</strong><span>Enviar una solicitud no genera obligaciones.</span></li>
+  <li><strong>Sin compromiso</strong><span>Escribirnos no genera obligaciones.</span></li>
   <li><strong>Valledupar y todo el país</strong><span>Sede presencial y atención virtual.</span></li>
 </ul>
 
@@ -246,7 +209,7 @@
       <p>Litigar Group – Abogados &amp; Asociados S.A.S.<br>Abogados y contadores<br>Valledupar · virtual en todo el país</p>
     </div>
     <div>
-      <p class="pie-titulo">Áreas</p>
+      <p class="pie-titulo">Servicios</p>
       <ul id="pieAreas"></ul>
     </div>
     <div>
@@ -268,7 +231,6 @@
   </div>
 </footer>
 
-
 <a href="#" data-wa class="wa-flotante" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">
   <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.4 4.8 5-1.3A9.8 9.8 0 1 0 12 2.2Zm0 17.8a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.3-.3Z"/></svg>
 </a>
@@ -288,8 +250,8 @@
   <div id="modalCuerpo"></div>
 </dialog>
 
-<script src="config.js?v=7"></script>
-<script src="assets/js/datos.js?v=22"></script>
-<script src="assets/js/sitio.js?v=22"></script>
+<script src="config.js?v=8"></script>
+<script src="assets/js/datos.js?v=23"></script>
+<script src="assets/js/sitio.js?v=23"></script>
 </body>
 </html>
