@@ -48,13 +48,17 @@
   const ciclo = () => { clearTimeout(temp); temp = setTimeout(() => { mostrarArea((iArea + 1) % palabrasR.length); ciclo(); }, 3200); };
   function pintarHero() {
     const p = D.portada, palabras = D.areas.map((a) => a.palabra || a.corto.toLowerCase());
-    $('#heroSello').textContent = p.sello || ''; $('#heroBajada').textContent = p.bajada || '';
-    $('#heroTitulo').setAttribute('aria-label', 'Defendemos ' + palabras.map((w) => 'tu ' + w).join(', '));
+    const t = D.portada; $('#heroSello').textContent = t.sello || ''; $('#heroBajada').textContent = t.bajada || ''; $('#heroBajada').hidden = !t.bajada;
+    $('#heroTitulo').setAttribute('aria-label', 'Litigar. Defendemos ' + palabras.map((w) => 'tu ' + w).join(', '));
     rota.innerHTML = palabras.map((w) => `<b>${[...w].map((ch, i) => `<i style="--i:${i}">${esc(ch)}</i>`).join('')}</b>`).join('');
     rayas.innerHTML = palabras.map(() => '<i></i>').join('');
     palabrasR = $$('b', rota); tabs = $$('i', rayas); iArea = -1;
     mostrarArea(0); if (!reducir) ciclo();
-    fotosRotando('heroFotos', p.fotos, 'Equipo de Litigar Group');
+    heroColumnas(lista(p.columnas).length ? lista(p.columnas) : lista(p.fotos).slice(0, 3));
+  }
+  // Portada: los tres socios en columnas fijas, como la pidió la firma (en celular, solo la del centro)
+  function heroColumnas(fotos) {
+    $('#heroFotos').innerHTML = fotos.map((src, i) => `<div class="hero-col${i === 1 ? ' centro' : ''}"><img src="${esc(src)}" alt="" class="activa"></div>`).join('');
   }
   const medirRota = () => { if (palabrasR[iArea]) rota.style.width = palabrasR[iArea].offsetWidth + 'px'; };
   if (document.fonts) document.fonts.ready.then(medirRota);

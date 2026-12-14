@@ -243,7 +243,7 @@
       ...db.equipo.filter((m) => !m.bio).map((m) => [true, `Perfil (biografía) de ${m.nombre}`, 'equipo']),
       [!arts, 'Ningún artículo publicado: el sitio muestra los temas de ejemplo', 'articulos']].filter((x) => x[0]);
     v.innerHTML = `<div class="stats">${stat(`${pub.length}/${db.servicios.length}`, 'Servicios en el sitio', 'servicios')}${stat(arts, 'Artículos publicados', 'articulos')}
-        ${stat(db.equipo.length, 'Personas en Nuestro equipo', 'equipo')}${stat((db.portada.fotos || []).length, 'Fotos en la portada', 'fotos')}</div>
+        ${stat(db.equipo.length, 'Personas en Nuestro equipo', 'equipo')}${stat((db.portada.columnas || []).length, 'Fotos en la portada', 'fotos')}</div>
       <div class="ini-grid">
         <section class="bloque"><div class="bloque-cab"><h2>Editar el sitio</h2></div><div class="atajos">
           ${MODULOS.filter(([k]) => k !== 'inicio' && puede(k)).map(([k, t, s]) => `<button type="button" class="atajo" data-ir="${k}">${ico(k)}<span><strong>${t}</strong><small>${s}</small></span></button>`).join('')}</div></section>
@@ -378,9 +378,10 @@
     const p = db.portada;
     v.innerHTML = `<form class="ficha-principal form-grid" novalidate>
       <h2 class="ancho sub-titulo">Portada</h2>
-      ${campo('pSello', 'Texto pequeño sobre el título', p.sello, 'maxlength="80"', 'ancho')}
-      ${area('pBaj', 'Texto bajo el título', p.bajada, 2, 'maxlength="220"')}
-      <div class="ancho"><p class="sub-titulo">Fotos de la portada${nota('van rotando en este orden; arrastra para ordenar')}</p>${lista('pFotos', p.fotos || [])}</div>
+      ${campo('pSello', 'Texto pequeño sobre «LITIGAR»', p.sello, 'maxlength="80"', 'ancho')}
+      ${area('pBaj', 'Texto bajo el título' + nota('vacío = no se muestra; la portada se ve más limpia sin él'), p.bajada, 2, 'maxlength="220"')}
+      <div class="ancho"><p class="sub-titulo">Fotos de la portada${nota('tres fotos fijas, una al lado de la otra; en celular sale solo la del centro')}</p>
+        <div class="fotos-secciones">${['Izquierda', 'Centro', 'Derecha'].map((t, i) => foto('pCol' + i, (p.columnas || [])[i], t)).join('')}</div></div>
       <h2 class="ancho sub-titulo">Fotos de cada sección</h2>
       <div class="ancho fotos-secciones">${foto('pFirma', p.foto_firma, 'La firma')}${foto('pServ', p.foto_servicios, 'Servicios')}${foto('pCifras', p.foto_cifras, 'Cifras (fondo)')}${foto('pArt', p.foto_articulos, 'Artículos')}</div>
       <div class="ancho"><p class="sub-titulo">Fotos de Contacto${nota('van rotando')}</p>${lista('pContacto', p.fotos_contacto || [])}</div>
@@ -397,9 +398,9 @@
       const r = f.getBoundingClientRect(); f.parentNode.insertBefore(arrastrada, e.clientX < r.left + r.width / 2 ? f : f.nextSibling); } };
     $$('.foto-lista figure', v).forEach((f) => (f.draggable = true));
     alGuardar(v, (listo) => {
-      const fotos = leerLista('pFotos');
-      if (!fotos.length) { toast('Deja al menos una foto en la portada'); listo(); return; }
-      hacer('Fotos guardadas: ya se ven en el sitio', () => guardarClave('portada', { sello: val('pSello'), bajada: val('pBaj'), fotos, foto_firma: fotoVal('pFirma'),
+      const columnas = [0, 1, 2].map((i) => fotoVal('pCol' + i));
+      if (columnas.some((x) => !x)) { toast('La portada necesita las tres fotos'); listo(); return; }
+      hacer('Fotos guardadas: ya se ven en el sitio', () => guardarClave('portada', { sello: val('pSello'), bajada: val('pBaj'), columnas, fotos: p.fotos || [], foto_firma: fotoVal('pFirma'),
         foto_servicios: fotoVal('pServ'), foto_cifras: fotoVal('pCifras'), foto_articulos: fotoVal('pArt'), fotos_contacto: leerLista('pContacto') }), listo);
     });
   };

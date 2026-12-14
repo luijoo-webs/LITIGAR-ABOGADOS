@@ -58,9 +58,12 @@
   // Fotos y textos de portada (panel → Fotos y portada). Las fotos de la sesión de la firma están en assets/img/fotos.
   const F = 'assets/img/fotos/';
   const portada = {
-    sello: 'Litigar Group · Abogados & Contadores',
-    bajada: 'Derecho y finanzas en un mismo equipo. Te decimos con franqueza tus posibilidades antes de empezar.',
-    fotos: [F + 'gustavo-frente.jpg', F + 'daniel-lado.jpg', F + 'luis-frente.jpg', F + 'gustavo-llamada.jpg', F + 'daniel-frente.jpg', F + 'luis-lado.jpg'],
+    sello: 'Abogados & Contadores · Valledupar',
+    bajada: '', // vacío = la portada no muestra texto bajo el título
+    columnas: [F + 'daniel-lado.jpg', F + 'gustavo-frente.jpg', F + 'luis-frente.jpg'], // portada: izquierda, centro, derecha
+    // Se reparten en tres columnas: 1.ª, 4.ª, 7.ª izquierda; 2.ª, 5.ª, 8.ª centro; 3.ª, 6.ª, 9.ª derecha
+    fotos: [F + 'daniel-lado.jpg', F + 'gustavo-frente.jpg', F + 'luis-frente.jpg', F + 'daniel-llamada.jpg', F + 'gustavo-llamada.jpg', F + 'luis-lado.jpg',
+      F + 'daniel-frente.jpg', F + 'gustavo-brazos.jpg', F + 'luis-llamada.jpg'],
     foto_cifras: F + 'oficina-reunion.jpg',
     foto_firma: F + 'equipo-tres.jpg',
     foto_servicios: F + 'oficina-escritorio.jpg',
