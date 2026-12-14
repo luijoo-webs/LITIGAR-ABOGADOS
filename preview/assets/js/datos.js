@@ -38,6 +38,7 @@
     titulo: 'Abogados y contadores en un mismo equipo.',
     texto: 'Fundada por el Dr. Gustavo Andrés Chaves Calderón y el contador Luis David Mieles Castilla. Tu caso jurídico y contable en un solo lugar, con un servicio humano y el respaldo de la marca Litigar Group.',
     cita: 'Te explicamos con franqueza tus posibilidades.',
+    casos: '200', // «+200 casos exitosos» en Litigar en cifras (dato de la firma, 2026-12-13)
     mision: '', vision: '', valores: [],
     diferenciales: [
       { t: 'Abogados y contadores', d: 'Lo jurídico y lo contable, resueltos por el mismo equipo.' },
@@ -79,8 +80,7 @@
     { nombre: 'Luis David Mieles Castilla', cargo: 'Contador · Socio directivo', especialidad: ['Contador Especialista en Revisoría Fiscal y Auditoría Forense'],
       bio: 'Se unió al socio fundador para ofrecer una firma de abogados y contadores que no deja de lado la humanización del servicio.', foto: F + 'luis-frente.jpg' },
     { nombre: 'Daniel David Castro De Armas', cargo: 'Abogado', especialidad: ['Abogado Especialista en Derecho Penal – Universidad Externado de Colombia'], bio: '', foto: F + 'daniel-frente.jpg' },
-    { nombre: 'Laura Patricia Barros Córdoba', cargo: 'Abogada auxiliar asociada', especialidad: [], bio: '', foto: '' },
-    { nombre: 'Alexandra Manosalva', cargo: 'Auxiliar jurídico', especialidad: [], bio: '', foto: '' },
+    { nombre: 'Laura Patricia Barros Córdoba', cargo: 'Abogada auxiliar asociada', especialidad: [], bio: '', foto: F + 'laura-frente.jpg' },
     { nombre: 'Yamith Enrique Bornachera Arrieta', cargo: 'Marketing jurídico', especialidad: [], bio: '', foto: F + 'yamith-frente.jpg' },
   ];
 

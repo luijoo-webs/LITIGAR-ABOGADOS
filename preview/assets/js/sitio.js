@@ -84,7 +84,8 @@
     el.innerHTML = reducir ? String(v) : [...String(v)].map((d, i) => `<span class="odo-col" aria-hidden="true" style="--d:${d};--i:${i}"><span>${'01234567890123456789'.split('').map((n) => `<i>${n}</i>`).join('')}</span></span>`).join('');
   }
   function pintarCifras() {
-    [['#c3Equipo', D.equipo.length], ['#c3Areas', D.areas.length]].forEach(([s, n]) => { const c = $(s); c.dataset.seg = n; anillo(c); odo($('.odo', c), n); });
+    const casos = String(D.firma.casos || '').replace(/\D/g, ''), cc = $('#c3Casos'); cc.hidden = !casos; anillo(cc); if (casos) odo($('.odo', cc), casos);
+    const ca = $('#c3Areas'); ca.dataset.seg = D.areas.length; anillo(ca); odo($('.odo', ca), D.areas.length);
     $$('.c3:not([id])').forEach(anillo);
     if (D.portada.foto_cifras) $('#cifrasFoto').src = D.portada.foto_cifras;
   }

@@ -105,7 +105,7 @@
   }
   // Las fotos de la sesión de la firma viven en el sitio (assets/img/fotos); las subidas, en Supabase
   const FOTOS_FIRMA = ['gustavo-frente', 'gustavo-llamada', 'gustavo-brazos', 'gustavo-diploma', 'gustavo-lectura', 'gustavo-libro', 'gustavo-telefono', 'daniel-frente', 'daniel-lado', 'daniel-llamada',
-    'luis-frente', 'luis-lado', 'luis-llamada', 'yamith-frente', 'equipo-tres', 'oficina-escritorio', 'oficina-reunion'].map((n) => `assets/img/fotos/${n}.jpg`);
+    'luis-frente', 'luis-lado', 'luis-llamada', 'laura-frente', 'laura-llamada', 'yamith-frente', 'equipo-tres', 'oficina-escritorio', 'oficina-reunion'].map((n) => `assets/img/fotos/${n}.jpg`);
   const ver = (p) => (/^https?:/.test(p) ? p : '../' + p);
 
   // Contenido vigente: lo guardado en Supabase y, para lo que aún no se ha guardado, lo que el sitio muestra por defecto (datos.js)
@@ -325,7 +325,8 @@
       <h2 class="ancho sub-titulo">Quiénes somos</h2>
       ${campo('fTit', 'Título' + nota('lo que va después de «en» sale en dorado'), f.titulo, 'required maxlength="90"', 'ancho')}
       ${area('fTxt', 'Presentación', f.texto, 4, 'required maxlength="900"')}
-      ${campo('fCita', 'Frase destacada' + nota('va sobre la foto del equipo'), f.cita, 'maxlength="120"', 'ancho')}
+      ${campo('fCita', 'Frase destacada' + nota('va sobre la foto del equipo'), f.cita, 'maxlength="120"')}
+      ${campo('fCasos', 'Casos exitosos' + nota('sale como «+200» en Litigar en cifras; vacío = no se muestra'), f.casos, 'inputmode="numeric" maxlength="6"')}
       ${area('fMis', 'Misión' + nota('se muestra cuando la escribas'), f.mision, 3, 'maxlength="900"', '')}
       ${area('fVis', 'Visión' + nota('se muestra cuando la escribas'), f.vision, 3, 'maxlength="900"', '')}
       ${area('fVal', 'Valores' + nota('uno por línea'), (f.valores || []).join('\n'), 3)}
@@ -335,7 +336,7 @@
       <div class="ancho"><h2 class="sub-titulo">Preguntas frecuentes</h2>${filas('fFaq', db.faqs.map((x) => [x.p, x.r]), 'Pregunta', 'Respuesta', 20)}</div>
       ${pie('firma')}</form>`;
     alGuardar(v, (listo) => hacer('Guardado: ya se ve en el sitio', () => Promise.all([
-      guardarClave('firma', { titulo: val('fTit'), texto: val('fTxt'), cita: val('fCita'), mision: val('fMis'), vision: val('fVis'), valores: lineas($('#fVal').value),
+      guardarClave('firma', { casos: val('fCasos').replace(/\D/g, ''), titulo: val('fTit'), texto: val('fTxt'), cita: val('fCita'), mision: val('fMis'), vision: val('fVis'), valores: lineas($('#fVal').value),
         diferenciales: leerFilas('fDif').map(([t, d]) => ({ t, d })), cinta: lineas($('#fCinta').value) }),
       guardarClave('pasos', leerFilas('fPasos').map(([t, d]) => ({ t, d }))),
       guardarClave('faqs', leerFilas('fFaq').map(([p, r]) => ({ p, r })))]), listo));
