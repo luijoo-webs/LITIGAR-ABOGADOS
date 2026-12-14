@@ -1126,4 +1126,5 @@ a.producto-add { text-decoration: none; }
 /* La firma: la foto de los tres en su proporción, sin recortar a nadie (2026-12-13) */
 .firma2-foto { aspect-ratio: 3 / 4; }
 .firma2-foto img { object-position: 50% 0; }
-.c3 dt .c3-mas { position: relative; z-index: 1; margin-right: .04em; }
+.c3-num.largo { padding-left: 0; align-items: center; }
+.c3 dt .c3-mas { font-size: .62em; line-height: 1; margin-right: .06em; color: var(--oro); transform: translateY(-.06em); }
