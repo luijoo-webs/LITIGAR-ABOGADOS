@@ -2,63 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel Litigar | Contenido del sitio</title>
-<meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="../assets/img/litigar-logo.jpg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Montserrat:wght@500..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/admin.css?v=19">
+<title>Litigar Group S.A.S.</title>
+<!-- Dirección antigua: los enlaces ya enviados siguen funcionando (se conserva el # de las invitaciones) -->
+<meta name="robots" content="noindex">
+<script>location.replace('../../admin/' + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url=../../admin/"></noscript>
 </head>
-<body>
-
-<!-- Acceso -->
-<section class="acceso" id="acceso">
-  <div class="acceso-foto" aria-hidden="true"><img src="../assets/img/fotos/equipo-tres.jpg" alt=""><p>Litigar</p></div>
-  <div class="acceso-caja">
-    <span class="sello"><img src="../assets/img/litigar-logo.jpg" alt="Logo de Litigar Group S.A.S."></span>
-    <h1>Panel del sitio</h1>
-    <p class="sub">Litigar Group S.A.S. · Acceso exclusivo del equipo</p>
-    <form id="formAcceso">
-      <label>Correo<input type="email" id="correo" required autocomplete="username" disabled placeholder="Tu correo"></label>
-      <label>Contraseña<input type="password" id="clave" required autocomplete="current-password" disabled placeholder="••••••••"></label>
-      <button class="btn btn-primario" type="submit" disabled>Iniciar sesión</button>
-      <p class="acceso-msj" id="accesoMsj" role="alert"></p>
-    </form>
-    <a class="volver" href="../">← Volver al sitio</a>
-  </div>
-</section>
-
-<!-- Aplicación -->
-<div class="app" id="app" hidden>
-  <aside class="lateral" id="lateral">
-    <div class="lateral-marca">
-      <span class="sello chico"><img src="../assets/img/litigar-logo.jpg" alt=""></span>
-      <div><strong>Litigar</strong><small>Group S.A.S.</small></div>
-    </div>
-    <nav class="lateral-nav" id="nav" aria-label="Módulos"></nav>
-    <div class="lateral-pie">
-      <div class="yo"><span class="avatar" id="yoIni" aria-hidden="true"></span><div><strong id="yoNombre"></strong><small id="yoRol"></small></div>
-        <button class="btn-salir" id="salir" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg></button></div>
-    </div>
-  </aside>
-
-  <div class="principal">
-    <header class="barra">
-      <img class="barra-foto" id="barraFoto" alt="">
-      <button class="menu-movil" id="menuMovil" aria-label="Abrir menú"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      <div class="barra-titulo"><span class="eyebrow" id="eyebrow"></span><h1 id="titulo">Panel</h1><p id="bajada"></p></div>
-      <a class="btn btn-claro" href="../" target="_blank" rel="noopener">Ver el sitio ↗</a>
-    </header>
-    <main class="vista" id="vista" tabindex="-1"></main>
-  </div>
-</div>
-
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-<script src="../config.js?v=8"></script>
-<script src="../assets/js/datos.js?v=27"></script>
-<script src="../assets/js/admin.js?v=23"></script>
-</body>
+<body><a href="../../admin/">Abrir el panel</a></body>
 </html>

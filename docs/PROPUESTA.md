@@ -1,6 +1,6 @@
 # Litigar Group S.A.S.: propuesta de plataforma (preview)
 
-Este documento recoge el análisis previo y las decisiones de diseño y de arquitectura. El preview está en `preview/` y la base de datos en `supabase/schema.sql`.
+Este documento recoge el análisis previo y las decisiones de diseño y de arquitectura. El sitio está en la raíz del repositorio y la base de datos en `supabase/schema.sql`.
 
 ## 1. Análisis de la referencia (contenido y estructura, no diseño)
 

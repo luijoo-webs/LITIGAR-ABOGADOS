@@ -9,12 +9,10 @@ Sitio web y sistema administrativo de **Litigar Group S.A.S. · Abogados & Aseso
 ## Estructura
 
 ```
-index.html                Redirige a preview/ (GitHub Pages publica la raíz)
-preview/                  Sitio público y panel (HTML, CSS y JS sin compilación)
-  index.html              Página pública
-  admin/index.html        Panel administrativo (Supabase Auth o modo demostración)
-  config.js               Configuración pública: URL de Supabase y clave publicable
-  assets/css, js, img     Estilos, lógica y logo
+index.html, config.js    Sitio público (HTML, CSS y JS sin compilación; GitHub Pages publica la raíz)
+admin/                    Panel
+assets/                   Estilos, scripts e imágenes de los dos
+preview/                  Solo redirige las direcciones antiguas
 supabase/
   migrations/             Esquema de Litigar: tablas, RLS, funciones, triggers y storage
 
@@ -27,7 +25,7 @@ docs/PROPUESTA.md         Análisis, dirección creativa, arquitectura y modelo 
 Desde la carpeta del proyecto:
 
 ```bash
-python -m http.server 5510 --directory preview
+python -m http.server 5510 --bind 127.0.0.1
 ```
 
 Abrir http://localhost:5510 para el sitio y http://localhost:5510/admin/ para el panel.
@@ -53,7 +51,7 @@ Los textos sobre la firma marcados como *Provisional* o *Por confirmar* deben re
 Pasos 1 y 2 hechos el 2026-11-24 en el proyecto `kycetxzvdhaqjkxcduwq`; quedan el 3 y el 4.
 
 1. Ejecutar las migraciones de `supabase/migrations/` en orden, en el SQL Editor o con `supabase db push`.
-2. En `preview/config.js`, poner la URL del proyecto y la **clave publicable** (`sb_publishable_…` o `anon`). Nunca poner la `service_role`.
+2. En `config.js`, poner la URL del proyecto y la **clave publicable** (`sb_publishable_…` o `anon`). Nunca poner la `service_role`.
 3. Crear el primer administrador:
    - Invitar al usuario desde Authentication.
    - Ejecutar en SQL: `update public.perfiles set rol = 'admin', activo = true where correo = 'correo@litigar.co';`
