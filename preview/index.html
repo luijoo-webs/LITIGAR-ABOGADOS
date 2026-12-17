@@ -13,7 +13,7 @@
 <link rel="preload" as="image" href="assets/img/fotos/gustavo-frente.jpg">
 <link rel="preload" as="image" href="assets/img/fotos/daniel-lado.jpg">
 <link rel="preload" as="image" href="assets/img/fotos/luis-frente.jpg">
-<link rel="stylesheet" href="assets/css/sitio.css?v=25">
+<link rel="stylesheet" href="assets/css/sitio.css?v=26">
 </head>
 <body>
 <div class="progreso" id="progreso" aria-hidden="true"></div>
@@ -41,7 +41,8 @@
       <a href="#" data-wa class="icono-btn" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.4 4.8 5-1.3A9.8 9.8 0 1 0 12 2.2Zm0 17.8a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.3-.3Z"/></svg>
       </a>
-      <a href="#" data-wa="Hola, quiero agendar una cita con Litigar." target="_blank" rel="noopener" class="btn btn-oro btn-sm cabecera-cta">Agendar cita</a>
+      <button type="button" class="icono-btn carrito-btn" id="carritoBtn" aria-label="Ver mi solicitud"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2L5 8Zm4 0V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="cta-cuenta" id="ctaCuenta" hidden></span></button>
+      <a href="#cita" class="btn btn-oro btn-sm cabecera-cta">Agendar cita</a>
     </div>
   </div>
 </header>
@@ -158,24 +159,58 @@
   </div>
 </section>
 
-<!-- ESCRÍBENOS: el contacto es por WhatsApp -->
-<section class="cita hablemos" id="escribenos">
-  <div class="contenedor hablemos-in">
-    <div>
-      <h2 class="titulo-linea claro revelar">Hablemos de tu caso</h2>
-      <p class="cita-lead revelar">Escríbenos por WhatsApp y una persona del equipo te responde. Te decimos con franqueza tus posibilidades antes de empezar.</p>
+<!-- SOLICITUD: cita o cotización con los servicios del carrito. No guarda nada: arma el mensaje y abre WhatsApp -->
+<section class="cita" id="cita">
+  <div class="contenedor cita-grid">
+    <div class="cita-intro">
+      <h2 class="titulo-linea claro revelar">Pide tu cita o cotización</h2>
+      <p class="cita-lead revelar">Llena tus datos y se abre WhatsApp con el mensaje listo. Así, quien te atienda tiene todo desde el primer momento.</p>
       <ul class="cita-puntos">
         <li class="revelar">Presencial, videollamada o llamada</li>
         <li class="revelar">Sin compromiso</li>
         <li class="revelar">Valledupar y todo el país</li>
       </ul>
-    </div>
-    <div class="hablemos-acciones revelar">
-      <a href="#" data-wa="Hola, quiero agendar una cita con Litigar." target="_blank" rel="noopener" class="btn btn-oro btn-grande">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.4 4.8 5-1.3A9.8 9.8 0 1 0 12 2.2Zm0 17.8a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.3-.3Z"/></svg>
-        Escribir por WhatsApp</a>
       <p class="hablemos-tel" id="hablemosTel"></p>
     </div>
+    <form class="cita-form revelar" id="citaForm" novalidate>
+      <div class="cita-cuerpo" id="citaCuerpo">
+        <div class="tipo" role="radiogroup" aria-label="Tipo de solicitud">
+          <label><input type="radio" name="tipo" value="cita" checked><span>Agendar cita</span></label>
+          <label><input type="radio" name="tipo" value="cotizacion"><span>Pedir cotización</span></label>
+          <i class="tipo-marca" aria-hidden="true"></i>
+        </div>
+        <div class="cita-bloque">
+          <p class="cita-etq">Servicios de interés <span class="cuenta-mini" id="citaCuenta"></span></p>
+          <ul class="chips" id="citaServicios"></ul>
+          <p class="cita-vacio" id="citaVacio">Ninguno todavía. <a href="#areas">Mira los servicios</a> y agrégalos, o cuéntanos en el mensaje.</p>
+        </div>
+        <div class="campo"><label for="c-nombre">Nombre y apellido *</label><input id="c-nombre" maxlength="100" autocomplete="name" required></div>
+        <div class="campos-dos">
+          <div class="campo"><label for="c-correo">Correo electrónico *</label><input id="c-correo" type="email" maxlength="120" autocomplete="email" required></div>
+          <div class="campo"><label for="c-tel">Teléfono *</label><input id="c-tel" type="tel" maxlength="20" autocomplete="tel" required></div>
+        </div>
+        <div class="solo-cita" id="soloCita">
+          <fieldset class="cita-bloque modalidad">
+            <legend class="cita-etq">¿Cómo prefieres la cita?</legend>
+            <div class="modos">
+              <label class="modo"><input type="radio" name="modalidad" value="Presencial"><span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 21V9l8-6 8 6v12M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Presencial</span></label>
+              <label class="modo"><input type="radio" name="modalidad" value="Videollamada" checked><span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Videollamada</span></label>
+              <label class="modo"><input type="radio" name="modalidad" value="Llamada"><span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Llamada</span></label>
+            </div>
+          </fieldset>
+          <div class="campos-dos">
+            <div class="campo"><label for="c-fecha">Fecha preferida</label><input id="c-fecha" type="date"></div>
+            <div class="campo"><label for="c-franja">Franja</label><select id="c-franja"><option value="">Sin preferencia</option><option>Mañana</option><option>Tarde</option></select></div>
+          </div>
+        </div>
+        <div class="campo"><label for="c-mensaje">Mensaje breve *</label><textarea id="c-mensaje" required maxlength="1000" rows="4" placeholder="Cuéntanos qué quieres resolver o en qué podemos ayudarte"></textarea></div>
+        <label class="consentimiento"><input type="checkbox" id="c-consent"><span>Autorizo a Litigar Group S.A.S. a tratar mis datos personales para atender esta solicitud, de acuerdo con la <button type="button" data-modal="datos">política de tratamiento de datos</button>. *</span></label>
+        <p class="obligatorios" id="citaNota"></p>
+        <p class="error" id="citaError" role="alert"></p>
+        <button class="btn btn-oro btn-enviar" type="submit"><span id="citaBoton">Enviar por WhatsApp</span> <span class="f" aria-hidden="true">→</span></button>
+      </div>
+      <div class="cita-exito" id="citaListo" hidden></div>
+    </form>
   </div>
 </section>
 
@@ -252,6 +287,6 @@
 
 <script src="config.js?v=8"></script>
 <script src="assets/js/datos.js?v=27"></script>
-<script src="assets/js/sitio.js?v=26"></script>
+<script src="assets/js/sitio.js?v=27"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* Sitio público de Litigar. Pinta el contenido de datos.js y, si Supabase responde, lo reemplaza por lo editado en el panel.
-   El sitio solo informa y lleva a WhatsApp: no guarda solicitudes ni datos de los visitantes. */
+   El formulario arma el mensaje y abre WhatsApp: el sitio no guarda solicitudes ni datos de los visitantes. */
 (function () {
   const L = window.LITIGAR;
   const C = window.LITIGAR_CONFIG || {};
@@ -125,7 +125,8 @@
   /* ===== Cajón lateral (temas de un servicio y artículos) ===== */
   const cajon = $('#cajon'), velo = $('#velo');
   let focoPrevio = null;
-  function abrirCajon(html) {
+  function abrirCajon(html, vista = '') {
+    cajon.dataset.vista = vista;
     if (!cajon.classList.contains('abierto')) focoPrevio = document.activeElement;
     $('#cajonCuerpo').innerHTML = html;
     velo.hidden = false; cajon.classList.add('abierto'); cajon.setAttribute('aria-hidden', 'false');
@@ -140,6 +141,45 @@
   }
   velo.addEventListener('click', cerrarCajon);
   $('[data-cerrar]', cajon).addEventListener('click', cerrarCajon);
+  cajon.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar-ir]')) cerrarCajon(); });
+
+  /* ===== Carrito de servicios: lo que la persona agrega va en el mensaje de WhatsApp ===== */
+  const CLAVE = 'litigar-solicitud';
+  let carrito = [];
+  try { carrito = JSON.parse(localStorage.getItem(CLAVE)) || []; } catch (e) {}
+  carrito = Array.isArray(carrito) ? carrito.filter((x) => x && typeof x.area === 'string' && typeof x.tema === 'string') : [];
+  const llave = (area, tema) => `${area}::${tema}`;
+  const enCarrito = (k) => carrito.some((x) => llave(x.area, x.tema) === k);
+  const aviso = document.createElement('div'); aviso.className = 'aviso-flot'; aviso.setAttribute('role', 'status'); document.body.appendChild(aviso);
+  function avisar(html) { aviso.innerHTML = html; aviso.classList.add('ver'); clearTimeout(aviso.t); aviso.t = setTimeout(() => aviso.classList.remove('ver'), 3400); }
+  function guardarCarrito(xs) { carrito = xs; try { localStorage.setItem(CLAVE, JSON.stringify(xs)); } catch (e) {} pintarCarrito(); }
+  function alternar(k) {
+    const [area, tema] = k.split('::'), estaba = enCarrito(k);
+    guardarCarrito(estaba ? carrito.filter((x) => llave(x.area, x.tema) !== k) : [...carrito, { area, tema }]);
+    avisar(estaba ? `${esc(tema)} se quitó de tu solicitud` : `<strong>${esc(tema)}</strong> se agregó a tu solicitud <a href="#cita" data-cerrar-ir>Pedir →</a>`);
+    if (!estaba) { const b = $('#carritoBtn'); b.classList.remove('salto'); void b.offsetWidth; b.classList.add('salto'); }
+  }
+  function pintarCarrito() {
+    const n = carrito.length, cu = $('#ctaCuenta');
+    cu.hidden = !n; cu.textContent = n;
+    $('#carritoBtn').setAttribute('aria-label', n ? `Ver mi solicitud: ${n} servicio${n === 1 ? '' : 's'}` : 'Ver mi solicitud');
+    $$('[data-servicio]').forEach((b) => { const si = enCarrito(b.dataset.servicio); b.setAttribute('aria-pressed', si); const m = $('.mas', b); if (m) m.textContent = si ? '✓' : '+'; });
+    $('#citaServicios').innerHTML = carrito.map((x) => `<li>${esc(x.tema)}<button type="button" data-quitar="${esc(llave(x.area, x.tema))}" aria-label="Quitar ${esc(x.tema)}">×</button></li>`).join('');
+    $('#citaVacio').hidden = n > 0; $('#citaCuenta').textContent = n || '';
+    if (cajon.classList.contains('abierto') && cajon.dataset.vista === 'carrito') abrirCarrito();
+  }
+  function abrirCarrito() {
+    const n = carrito.length;
+    abrirCajon(`<p class="eyebrow">Mi solicitud</p><h2 id="cajonTitulo">${n ? `${n} servicio${n === 1 ? '' : 's'} de interés` : 'Aún no has agregado servicios'}</h2>
+      ${n ? `<ul class="bolsa">${carrito.map((x) => `<li class="bolsa-item"><span class="bolsa-txt"><small>${esc(x.area)}</small><b>${esc(x.tema)}</b></span>
+          <button type="button" class="bolsa-quitar" data-quitar="${esc(llave(x.area, x.tema))}" aria-label="Quitar ${esc(x.tema)}">×</button></li>`).join('')}</ul>
+        <p class="bolsa-nota">Completa tus datos y te abrimos WhatsApp con el mensaje listo.</p>`
+        : '<p>En los servicios pulsa <strong>Agregar a mi solicitud</strong> en lo que necesites, o ve directo al formulario y cuéntanos tu caso.</p>'}
+      <div class="carrito-acciones"><a href="#cita" class="btn btn-oro" data-cerrar-ir>Pedir cita o cotización ${flecha}</a><a href="#areas" class="btn btn-linea" data-cerrar-ir>Seguir viendo servicios</a></div>`, 'carrito');
+  }
+  $('#carritoBtn').addEventListener('click', abrirCarrito);
+  aviso.addEventListener('click', (e) => { if (e.target.closest('a')) cerrarCajon(); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-servicio], [data-quitar]'); if (b) alternar(b.dataset.servicio || b.dataset.quitar); });
 
   /* ===== Servicios ===== */
   const iconos = {
@@ -166,9 +206,10 @@
           <p class="producto-desc">${esc(a.resumen)}</p>
           ${lista(a.temas).length ? `<button type="button" class="producto-temas" data-area="${esc(a.id)}">Ver temas <span aria-hidden="true">→</span></button>` : ''}
         </div>
-        <a class="producto-add" href="${esc(wa(msgServicio(a)))}" target="_blank" rel="noopener">
-          ${icoWa}<span class="on">Consultar por WhatsApp</span><i aria-hidden="true">→</i>
-        </a>
+        <button type="button" class="producto-add" data-servicio="${esc(llave(a.corto, a.nombre))}" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2L5 8Zm4 0V6a3 3 0 0 1 6 0v2"/></svg><span class="on">Agregar a mi solicitud</span><span class="off">✓ En tu solicitud</span><i aria-hidden="true">→</i>
+        </button>
+        <a class="producto-wa" href="${esc(wa(msgServicio(a)))}" target="_blank" rel="noopener">${icoWa} Consultar por WhatsApp</a>
       </article>`).join('');
     if (D.portada.foto_servicios) $('#servFoto').src = D.portada.foto_servicios;
     // Inclinación 3D de las tarjetas al mover el mouse
@@ -184,13 +225,14 @@
     const pal = D.areas.map((a) => `<span>${esc(a.corto)}</span><i>✦</i>`).join('');
     $('#palabras').innerHTML = pal + pal + pal;
   }
-  // Temas de un servicio: cada uno abre WhatsApp con el tema escrito
+  // Temas de un servicio: cada uno se agrega a la solicitud
   function temasArea(id) {
     const a = D.areas.find((x) => x.id === id); if (!a) return;
     abrirCajon(`<p class="eyebrow">${esc(a.grupo || 'Abogados')}</p><h2 id="cajonTitulo">${esc(a.nombre)}</h2><p>${esc(a.resumen)}</p>
-      ${lista(a.temas).length ? `<p class="cita-etq">Toca un tema para escribirnos sobre él</p><ul class="temas-wa">${lista(a.temas).map((t) =>
-        `<li><a href="${esc(wa(`Hola, estoy interesado en recibir información sobre ${t} (${a.nombre}).`))}" target="_blank" rel="noopener"><span>${esc(t)}</span>${icoWa}</a></li>`).join('')}</ul>` : ''}
-      ${botonWa(msgServicio(a), 'Consultar por WhatsApp')}`);
+      ${lista(a.temas).length ? `<p class="cita-etq">Toca los temas que quieras agregar a tu solicitud</p><ul class="temas-wa">${lista(a.temas).map((t) =>
+        `<li><button type="button" data-servicio="${esc(llave(a.corto, t))}" aria-pressed="false"><span>${esc(t)}</span><i class="mas" aria-hidden="true">+</i></button></li>`).join('')}</ul>` : ''}
+      <div class="carrito-acciones"><a href="#cita" class="btn btn-oro" data-cerrar-ir>Pedir cita o cotización ${flecha}</a>${botonWa(msgServicio(a), 'Consultar por WhatsApp', 'btn-linea')}</div>`);
+    pintarCarrito();
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-area]'); if (b) { temasArea(b.dataset.area); return; }
@@ -303,11 +345,52 @@
     if (D.portada.foto_articulos) $('#artFoto').src = D.portada.foto_articulos;
   }
 
+  /* ===== Formulario de cita o cotización: arma el mensaje y abre WhatsApp ===== */
+  const cf = $('#citaForm'), cErr = $('#citaError'), cFecha = $('#c-fecha'), hoy = new Date();
+  const iso = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  cFecha.min = iso(hoy); cFecha.max = iso(new Date(+hoy + 120 * 864e5));
+  const esCita = () => $('input[name=tipo]:checked', cf).value === 'cita';
+  function pintarTipo() {
+    $('#soloCita').hidden = !esCita(); cf.classList.toggle('es-cotizacion', !esCita());
+    $('#citaNota').textContent = 'Los campos con * son obligatorios.' + (esCita() ? ' La fecha es una preferencia; la cita queda confirmada cuando el equipo te responda.' : '');
+  }
+  cf.addEventListener('change', (e) => { if (e.target.name === 'tipo') pintarTipo(); }); pintarTipo();
+  cf.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = (id) => $('#' + id).value.trim();
+    const falla = [['c-nombre', v('c-nombre').length >= 3, 'Escribe tu nombre y apellido.'],
+      ['c-correo', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('c-correo')), 'Revisa el correo electrónico.'],
+      ['c-tel', /^[+\d\s()-]{7,20}$/.test(v('c-tel')), 'Revisa el número de teléfono.'],
+      ['c-fecha', !esCita() || cFecha.validity.valid, 'Elige una fecha desde hoy y dentro de los próximos cuatro meses.'],
+      ['c-mensaje', v('c-mensaje').length >= 10, 'Cuéntanos brevemente tu caso en el mensaje.'],
+      ['c-consent', $('#c-consent').checked, 'Debes autorizar el tratamiento de datos para continuar.']].find(([, ok]) => !ok);
+    $$('.campo.mal', cf).forEach((x) => x.classList.remove('mal'));
+    cErr.textContent = falla ? falla[2] : '';
+    if (falla) { const i = $('#' + falla[0]), c = i.closest('.campo'); if (c) c.classList.add('mal'); i.focus(); return; }
+    const msg = [`*Solicitud desde la página web: ${esCita() ? 'agendar cita' : 'cotización'}*`, '',
+      `*Nombre:* ${v('c-nombre')}`, `*Teléfono:* ${v('c-tel')}`, `*Correo:* ${v('c-correo')}`,
+      ...(carrito.length ? ['', '*Servicios de interés:*', ...carrito.map((x) => `- ${x.tema} (${x.area})`)] : []),
+      ...(esCita() ? ['', `*Modalidad:* ${$('input[name=modalidad]:checked', cf).value}`, `*Fecha preferida:* ${cFecha.value ? fecha(cFecha.value) : 'Sin preferencia'}`, `*Franja:* ${v('c-franja') || 'Sin preferencia'}`] : []),
+      '', '*Mi caso:*', v('c-mensaje'), '', 'Autorizo el tratamiento de mis datos personales para atender esta solicitud.'].join('\n');
+    // Aquí no se sabe si la persona pulsó enviar en WhatsApp: se conserva todo y puede abrirlo de nuevo
+    const listo = $('#citaListo');
+    listo.innerHTML = `<svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+      <h3 tabindex="-1">Tu mensaje está listo</h3><p>Se abrió WhatsApp con tus datos. <strong>Pulsa enviar en el chat</strong> para que nos llegue tu solicitud.</p>
+      ${botonWa(msg, '¿No se abrió? Abrir WhatsApp')}<br><button type="button" class="btn btn-linea btn-sm" data-cita="volver">Corregir datos</button><button type="button" class="btn btn-linea btn-sm" data-cita="nueva">Hacer otra solicitud</button>`;
+    $('#citaCuerpo').hidden = true; listo.hidden = false; $('h3', listo).focus({ preventScroll: true }); cf.scrollIntoView({ block: 'nearest' });
+    const w = window.open(wa(msg), '_blank'); if (w) w.opener = null; else location.href = wa(msg);
+  });
+  $('#citaListo').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cita]'); if (!b) return;
+    if (b.dataset.cita === 'nueva') { cf.reset(); guardarCarrito([]); pintarTipo(); }
+    $('#citaListo').hidden = true; $('#citaCuerpo').hidden = false; $('#c-nombre').focus();
+  });
+
   /* ===== Ventanas legales ===== */
   const modal = $('#modal');
   const legales = () => ({
     privacidad: `<h2>Política de privacidad</h2>
-      <p>Este sitio no tiene formularios ni guarda datos de los visitantes. Cuando nos escribes por WhatsApp, por teléfono o por correo, usamos tus datos solo para atenderte. Para conocer, actualizar o suprimir tus datos escribe a ${esc(D.contacto.correo)}.</p>`,
+      <p>Este sitio no guarda los datos que escribes en el formulario: con ellos se arma el mensaje que tú envías por WhatsApp. Los servicios que agregas a tu solicitud quedan solo en tu navegador. Cuando nos escribes por WhatsApp, por teléfono o por correo, usamos tus datos solo para atenderte. Para conocer, actualizar o suprimir tus datos escribe a ${esc(D.contacto.correo)}.</p>`,
     datos: `<h2>Tratamiento de datos personales</h2><p class="nota-prov">Ley 1581 de 2012</p>
       <p>Al escribirnos, autorizas a Litigar Group S.A.S. a tratar tus datos personales para atender tu consulta y contactarte. Puedes conocer, actualizar, rectificar y suprimir tus datos, y revocar la autorización, escribiendo a ${esc(D.contacto.correo)}.</p>`,
   });
@@ -317,7 +400,7 @@
 
   /* ===== Pintar todo (al cargar y cuando llega lo editado en el panel) ===== */
   function pintarTodo() {
-    pintarWa(); pintarHero(); pintarCifras(); pintarFirma(); pintarServicios(); pintarPasos(); pintarEquipo(); pintarContacto();
+    pintarWa(); pintarHero(); pintarCifras(); pintarFirma(); pintarServicios(); pintarPasos(); pintarEquipo(); pintarContacto(); pintarCarrito();
     observar(); magnetico();
   }
 
