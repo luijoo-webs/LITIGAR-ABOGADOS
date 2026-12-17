@@ -8,13 +8,14 @@
 <link rel="icon" href="../assets/img/litigar-logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Syne:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/admin.css?v=18">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Montserrat:wght@500..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/admin.css?v=19">
 </head>
 <body>
 
 <!-- Acceso -->
 <section class="acceso" id="acceso">
+  <div class="acceso-foto" aria-hidden="true"><img src="../assets/img/fotos/equipo-tres.jpg" alt=""><p>Litigar</p></div>
   <div class="acceso-caja">
     <span class="sello"><img src="../assets/img/litigar-logo.jpg" alt="Logo de Litigar Group S.A.S."></span>
     <h1>Panel del sitio</h1>
@@ -45,9 +46,10 @@
 
   <div class="principal">
     <header class="barra">
+      <img class="barra-foto" id="barraFoto" alt="">
       <button class="menu-movil" id="menuMovil" aria-label="Abrir menú"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="barra-titulo"><span class="eyebrow" id="eyebrow"></span><h1 id="titulo">Panel</h1><p id="bajada"></p></div>
-      <div class="barra-extra" id="barraExtra"></div>
+      <a class="btn btn-claro" href="../" target="_blank" rel="noopener">Ver el sitio ↗</a>
     </header>
     <main class="vista" id="vista" tabindex="-1"></main>
   </div>
@@ -57,6 +59,6 @@
 
 <script src="../config.js?v=8"></script>
 <script src="../assets/js/datos.js?v=27"></script>
-<script src="../assets/js/admin.js?v=21"></script>
+<script src="../assets/js/admin.js?v=22"></script>
 </body>
 </html>

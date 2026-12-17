@@ -1,4 +1,4 @@
-/* Panel de contenido de Litigar: el equipo edita lo que muestra el sitio (servicios, textos, contacto, fotos, equipo y artículos).
+/* Panel de contenido de Litigar: el equipo edita lo que muestra el sitio (servicios, contacto, fotos, equipo y artículos). Los textos de la portada y de «La firma» no se editan aquí.
    Sesión de Supabase Auth; solo la clave publicable va en el navegador y los permisos los impone RLS. */
 (function () {
   const L = window.LITIGAR;
@@ -25,7 +25,6 @@
   const SVG = {
     inicio: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6',
     servicios: 'M4 7h16v12H4zM9 7V5h6v2M4 12h16',
-    firma: 'M12 3l8 4v5c0 5-3.4 8.3-8 9-4.6-.7-8-4-8-9V7z',
     contacto: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
     fotos: 'M3 6h18v13H3zM3 15l5-4 4 3 3-2 6 4M15.5 10a1.5 1.5 0 1 0 0-.01',
     equipo: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.6 3 5.2',
@@ -39,7 +38,6 @@
     arriba: 'M12 19V5M6 11l6-6 6 6',
     abajo: 'M12 5v14M6 13l6 6 6-6',
     ojo: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-    externo: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   };
   const ico = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
   const stat = (n, t, icono) => `<div class="stat">${ico(icono)}<div><b>${n}</b><span>${t}</span></div></div>`;
@@ -109,7 +107,7 @@
   const ver = (p) => (/^https?:/.test(p) ? p : '../' + p);
 
   // Contenido vigente: lo guardado en Supabase y, para lo que aún no se ha guardado, lo que el sitio muestra por defecto (datos.js)
-  const CLAVES = ['contacto', 'firma', 'pasos', 'portada', 'equipo', 'faqs'];
+  const CLAVES = ['contacto', 'portada', 'equipo'];
   async function cargar() {
     const [cont, esp, arts, cats, perf] = await Promise.all([api('contenido_sitio?select=clave,valor,actualizado'), api('especialidades?select=*&order=orden'),
       api('articulos?select=*&order=actualizado.desc'), api('categorias_articulo?select=*'),
@@ -137,25 +135,27 @@
   const MODULOS = [
     ['inicio', 'Inicio', 'Lo que muestra hoy el sitio y lo que falta completar'],
     ['servicios', 'Servicios', 'Los servicios del sitio. Cada uno lleva un botón de WhatsApp con su nombre'],
-    ['firma', 'La firma', 'Quiénes son, misión, visión, valores, cómo trabajan y preguntas frecuentes'],
     ['contacto', 'Contacto', 'El WhatsApp que recibe los mensajes, teléfonos, correo, horario y redes'],
-    ['fotos', 'Fotos y portada', 'Las fotos y los textos principales de cada sección del sitio'],
+    ['fotos', 'Fotos', 'Las fotos de la portada y de cada sección del sitio'],
     ['equipo', 'Equipo', 'Las personas que aparecen en la sección Nuestro equipo'],
     ['articulos', 'Artículos', 'Lo que se publica en la sección Artículos del sitio'],
     ['accesos', 'Accesos', 'Quién puede entrar a este panel. Invita a alguien nuevo con un enlace'],
   ];
   let actual = 'inicio';
   function nav() {
-    $('#nav').innerHTML = MODULOS.filter(([k]) => puede(k)).map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span></button>`).join('')
-      + `<a class="nav-accion" href="../" target="_blank" rel="noopener">${ico('externo')}<span>Ver el sitio</span></a>`;
+    $('#nav').innerHTML = MODULOS.filter(([k]) => puede(k)).map(([k, t]) => `<button data-mod="${k}" ${k === actual ? 'aria-current="page"' : ''}>${ico(k)}<span>${t}</span></button>`).join('');
   }
-  function pintarVista() { VISTAS[actual]($('#vista')); }
+  function pintarVista() { $('#app').classList.remove('en-ficha'); $('#barraFoto').src = ver(fotoDe(actual)); VISTAS[actual]($('#vista')); }
+  // Foto que identifica cada módulo: la misma que muestra el sitio en esa sección
+  const fotoDe = (k) => { const p = db.portada, f = (n) => `assets/img/fotos/${n}.jpg`;
+    return { servicios: p.foto_servicios, contacto: (p.fotos_contacto || [])[0], fotos: (p.columnas || [])[2], equipo: f('equipo-tres'), articulos: p.foto_articulos, accesos: f('oficina-escritorio') }[k] || f('oficina-reunion'); };
   function ir(mod) {
     if (!VISTAS[mod] || !puede(mod)) mod = 'inicio';
     actual = mod; enFicha = false; nav();
     const m = MODULOS.find((x) => x[0] === mod);
-    $('#titulo').textContent = m[1]; $('#bajada').textContent = m[2];
-    $('#eyebrow').textContent = mod === 'inicio' ? `${saludo()}, ${primerNombre(yo.nombre)}` : 'Panel Litigar';
+    const ini = mod === 'inicio'; $('#app').classList.toggle('en-inicio', ini);
+    $('#titulo').textContent = ini ? `${saludo()}, ${primerNombre(yo.nombre)}` : m[1]; $('#bajada').textContent = m[2];
+    $('#eyebrow').textContent = ini ? 'Panel Litigar' : 'Editar el sitio';
     const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null; v.onsubmit = null;
     pintarVista();
     v.focus({ preventScroll: true }); scrollTo(0, 0);
@@ -172,7 +172,7 @@
     const v = $('#vista'); v.onclick = null; v.onchange = null; v.oninput = null; v.onsubmit = null;
     const m = MODULOS.find((x) => x[0] === actual);
     v.innerHTML = `<div class="ficha"><button type="button" class="volver" id="volver">${ico('volver')}Volver a ${m[1].toLowerCase()}</button>${html}</div>`;
-    $('#volver').onclick = cerrar; enFicha = true; scrollTo(0, 0);
+    $('#volver').onclick = cerrar; enFicha = true; $('#app').classList.add('en-ficha'); scrollTo(0, 0);
   }
   function cerrar() { if (!enFicha) return; ir(actual); }
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) cerrar(); });
@@ -182,18 +182,6 @@
   const area = (id, label, valor, filas = 3, extra = '', cls = 'ancho') => `<label class="${cls}">${label}<textarea id="${id}" rows="${filas}" ${extra}>${esc(valor)}</textarea></label>`;
   const nota = (t) => ` <span class="tenue">(${t})</span>`;
   const val = (id) => $('#' + id).value.trim();
-  // Filas repetibles de título + texto (diferenciales, pasos, preguntas)
-  const filas = (id, items, t1, t2, max = 12) => `<div class="filas" id="${id}" data-max="${max}">${items.map((x) => fila(x[0], x[1], t1, t2)).join('')}</div>
-    <button type="button" class="btn btn-borde btn-sm" data-fila="${id}" data-t1="${esc(t1)}" data-t2="${esc(t2)}">${ico('mas')}Agregar</button>`;
-  const fila = (a, b, t1, t2) => `<div class="fila"><input aria-label="${esc(t1)}" placeholder="${esc(t1)}" value="${esc(a)}" maxlength="140"><textarea aria-label="${esc(t2)}" placeholder="${esc(t2)}" rows="2" maxlength="900">${esc(b)}</textarea>
-    <button type="button" class="btn-x" data-quitar-fila title="Quitar" aria-label="Quitar">×</button></div>`;
-  const leerFilas = (id) => $$(`#${id} .fila`).map((f) => [$('input', f).value.trim(), $('textarea', f).value.trim()]).filter(([a]) => a);
-  document.addEventListener('click', (e) => {
-    const a = e.target.closest('[data-fila]');
-    if (a) { const box = $('#' + a.dataset.fila); if ($$('.fila', box).length >= +box.dataset.max) { toast('Llegaste al máximo'); return; }
-      box.insertAdjacentHTML('beforeend', fila('', '', a.dataset.t1, a.dataset.t2)); $('.fila:last-child input', box).focus(); return; }
-    const q = e.target.closest('[data-quitar-fila]'); if (q) q.closest('.fila').remove();
-  });
   const fechaGuardado = (k) => (db.actualizado[k] ? `Guardado ${hace(db.actualizado[k])}` : 'Aún muestra el contenido inicial del sitio');
   const pie = (k, txt = 'Guardar cambios') => `<div class="ancho guardar-pie"><button class="btn btn-oro">${ico('check')}${txt}</button><span class="tenue">${fechaGuardado(k)}</span></div>`;
   function alGuardar(v, fn) {
@@ -235,26 +223,26 @@
 
   // Inicio: accesos rápidos y lo que falta para que el sitio esté completo
   VISTAS.inicio = (v) => {
-    const pub = db.servicios.filter((s) => s.publicada), arts = db.articulos.filter((a) => a.publicado).length, c = db.contacto, f = db.firma;
+    const pub = db.servicios.filter((s) => s.publicada), arts = db.articulos.filter((a) => a.publicado).length, c = db.contacto;
     const faltas = [[!/^57\d{10}$/.test(String(c.whatsapp).replace(/\D/g, '')), 'El número de WhatsApp no parece un celular colombiano válido', 'contacto'],
       [!c.horario, 'Horario de atención', 'contacto'], [!c.direccion, 'Dirección de la oficina (opcional)', 'contacto'],
-      [!f.mision, 'Misión', 'firma'], [!f.vision, 'Visión', 'firma'], [!(f.valores || []).length, 'Valores', 'firma'],
       ...db.equipo.filter((m) => !m.foto).map((m) => [true, `Foto de ${m.nombre}`, 'equipo']),
       ...db.equipo.filter((m) => !m.bio).map((m) => [true, `Perfil (biografía) de ${m.nombre}`, 'equipo']),
       [!arts, 'Ningún artículo publicado: el sitio muestra los temas de ejemplo', 'articulos']].filter((x) => x[0]);
     v.innerHTML = `<div class="stats">${stat(`${pub.length}/${db.servicios.length}`, 'Servicios en el sitio', 'servicios')}${stat(arts, 'Artículos publicados', 'articulos')}
         ${stat(db.equipo.length, 'Personas en Nuestro equipo', 'equipo')}${stat((db.portada.columnas || []).length, 'Fotos en la portada', 'fotos')}</div>
       <div class="ini-grid">
-        <section class="bloque"><div class="bloque-cab"><h2>Editar el sitio</h2></div><div class="atajos">
-          ${MODULOS.filter(([k]) => k !== 'inicio' && puede(k)).map(([k, t, s]) => `<button type="button" class="atajo" data-ir="${k}">${ico(k)}<span><strong>${t}</strong><small>${s}</small></span></button>`).join('')}</div></section>
-        <section class="bloque"><div class="bloque-cab"><h2>Por completar</h2><span class="tenue">${faltas.length ? faltas.length + ' pendientes' : 'Todo completo'}</span></div>
-          ${faltas.length ? `<ul class="faltas">${faltas.map(([, t, m]) => `<li><button type="button" data-ir="${m}">${ico('alerta')}<span>${esc(t)}</span></button></li>`).join('')}</ul>`
-            : '<div class="vacio-caja">El sitio tiene toda la información.</div>'}
-          <p class="explica">Mientras un dato no se escriba, el sitio simplemente no lo muestra.</p></section>
-      </div>
-      <section class="bloque"><div class="bloque-cab"><h2>WhatsApp del sitio</h2><button class="btn btn-borde btn-sm" data-ir="contacto">Cambiar número</button></div>
-        <p class="explica">Todos los botones del sitio abren el chat de <strong>${esc(c.whatsapp)}</strong> con un mensaje según desde dónde se escribe.
-        <a href="https://wa.me/${esc(String(c.whatsapp).replace(/\D/g, ''))}?text=${encodeURIComponent(c.mensaje || '')}" target="_blank" rel="noopener">Probar el enlace</a></p></section>`;
+        <section><h2 class="sub-titulo">Editar el sitio</h2><div class="atajos">
+          ${MODULOS.filter(([k]) => k !== 'inicio' && puede(k)).map(([k, t, d]) => `<button type="button" class="atajo" data-ir="${k}"><img src="${esc(ver(fotoDe(k)))}" alt="" loading="lazy"><span><strong>${t}</strong><small>${d}</small></span></button>`).join('')}</div></section>
+        <aside>
+          <section class="wa-caja"><h2 class="sub-titulo">WhatsApp del sitio</h2><p class="wa-num">${ico('wa')}${esc(String(c.whatsapp).replace(/^57(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3'))}</p>
+            <p>Aquí llegan las citas, las cotizaciones y las consultas.</p>
+            <div class="botonera"><a class="btn btn-oro btn-sm" href="https://wa.me/${esc(String(c.whatsapp).replace(/\D/g, ''))}?text=${encodeURIComponent(c.mensaje || '')}" target="_blank" rel="noopener">Probar</a><button class="btn btn-claro btn-sm" data-ir="contacto">Cambiar número</button></div></section>
+          <section><h2 class="sub-titulo">Por completar${nota(faltas.length || 'nada pendiente')}</h2>
+            ${faltas.length ? `<ul class="faltas">${faltas.map(([, t, m]) => `<li><button type="button" data-ir="${m}"><span>${esc(t)}</span><i aria-hidden="true">→</i></button></li>`).join('')}</ul>
+            <p class="explica">Mientras un dato no se escriba, el sitio no lo muestra.</p>` : '<p class="explica">El sitio tiene toda la información.</p>'}</section>
+        </aside>
+      </div>`;
   };
 
   // Servicios: lista con orden, visibilidad y ficha de edición
@@ -292,7 +280,7 @@
         ${campo('svPal', 'Palabra de la portada' + nota('«Defendemos tu …»'), s ? s.palabra : '', 'maxlength="20" placeholder="Ej.: familia"')}
         ${campo('svOrden', 'Posición en la lista', s ? s.orden : db.servicios.length + 1, 'type="number" min="1" max="99" required')}
         ${area('svRes', 'Descripción', s ? s.resumen : '', 3, 'required minlength="10" maxlength="400"')}
-        ${area('svTemas', 'Temas o detalles' + nota('uno por línea; cada uno abre WhatsApp con ese tema'), s ? (s.temas || []).join('\n') : '', 5)}
+        ${area('svTemas', 'Temas o detalles' + nota('uno por línea; la persona los agrega a su solicitud'), s ? (s.temas || []).join('\n') : '', 5)}
         <div class="ancho">${foto('svImg', s && s.imagen, 'Imagen de la tarjeta' + nota('opcional; sin imagen se muestra el ícono del servicio'))}</div>
         ${area('svWa', 'Mensaje de WhatsApp' + nota('vacío = mensaje automático con el nombre del servicio'), s ? s.mensaje_wa : '', 2, 'maxlength="300"')}
         <p class="explica ancho" id="svWaVer"></p>
@@ -317,30 +305,6 @@
         () => hacer('Servicio eliminado', () => borrar('especialidades', s.id)));
     };
   }
-
-  // La firma: textos de presentación, cómo trabajamos y preguntas frecuentes
-  VISTAS.firma = (v) => {
-    const f = db.firma;
-    v.innerHTML = `<form class="ficha-principal form-grid" novalidate>
-      <h2 class="ancho sub-titulo">Quiénes somos</h2>
-      ${campo('fTit', 'Título' + nota('lo que va después de «en» sale en dorado'), f.titulo, 'required maxlength="90"', 'ancho')}
-      ${area('fTxt', 'Presentación', f.texto, 4, 'required maxlength="900"')}
-      ${campo('fCita', 'Frase destacada' + nota('va sobre la foto del equipo'), f.cita, 'maxlength="120"')}
-      ${campo('fCasos', 'Casos exitosos' + nota('sale como «+200» en Litigar en cifras; vacío = no se muestra'), f.casos, 'inputmode="numeric" maxlength="6"')}
-      ${area('fMis', 'Misión' + nota('se muestra cuando la escribas'), f.mision, 3, 'maxlength="900"', '')}
-      ${area('fVis', 'Visión' + nota('se muestra cuando la escribas'), f.vision, 3, 'maxlength="900"', '')}
-      ${area('fVal', 'Valores' + nota('uno por línea'), (f.valores || []).join('\n'), 3)}
-      <div class="ancho"><p class="sub-titulo">Lo que nos diferencia</p>${filas('fDif', (f.diferenciales || []).map((x) => [x.t, x.d]), 'Título', 'Explicación', 6)}</div>
-      ${area('fCinta', 'Frases de la cinta superior' + nota('una por línea'), (f.cinta || []).join('\n'), 4)}
-      <div class="ancho"><h2 class="sub-titulo">Cómo trabajamos</h2>${filas('fPasos', db.pasos.map((x) => [x.t, x.d]), 'Paso', 'Explicación', 6)}</div>
-      <div class="ancho"><h2 class="sub-titulo">Preguntas frecuentes</h2>${filas('fFaq', db.faqs.map((x) => [x.p, x.r]), 'Pregunta', 'Respuesta', 20)}</div>
-      ${pie('firma')}</form>`;
-    alGuardar(v, (listo) => hacer('Guardado: ya se ve en el sitio', () => Promise.all([
-      guardarClave('firma', { casos: val('fCasos').replace(/\D/g, ''), titulo: val('fTit'), texto: val('fTxt'), cita: val('fCita'), mision: val('fMis'), vision: val('fVis'), valores: lineas($('#fVal').value),
-        diferenciales: leerFilas('fDif').map(([t, d]) => ({ t, d })), cinta: lineas($('#fCinta').value) }),
-      guardarClave('pasos', leerFilas('fPasos').map(([t, d]) => ({ t, d }))),
-      guardarClave('faqs', leerFilas('fFaq').map(([p, r]) => ({ p, r })))]), listo));
-  };
 
   // Contacto: el WhatsApp del sitio y los demás canales
   const normalizarWa = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length === 10 && d[0] === '3') d = '57' + d; return d; };
@@ -378,14 +342,11 @@
   VISTAS.fotos = (v) => {
     const p = db.portada;
     v.innerHTML = `<form class="ficha-principal form-grid" novalidate>
-      <h2 class="ancho sub-titulo">Portada</h2>
-      ${campo('pSello', 'Texto pequeño sobre «LITIGAR»', p.sello, 'maxlength="80"', 'ancho')}
-      ${area('pBaj', 'Texto bajo el título' + nota('vacío = no se muestra; la portada se ve más limpia sin él'), p.bajada, 2, 'maxlength="220"')}
-      <div class="ancho"><p class="sub-titulo">Fotos de la portada${nota('tres fotos fijas, una al lado de la otra; en celular sale solo la del centro')}</p>
-        <div class="fotos-secciones">${['Izquierda', 'Centro', 'Derecha'].map((t, i) => foto('pCol' + i, (p.columnas || [])[i], t)).join('')}</div></div>
+      <div class="ancho"><h2 class="sub-titulo">Portada${nota('tres fotos fijas; en celular sale solo la del centro')}</h2>
+        <div class="fotos-secciones fotos-portada">${['Izquierda', 'Centro', 'Derecha'].map((t, i) => foto('pCol' + i, (p.columnas || [])[i], t)).join('')}</div></div>
       <h2 class="ancho sub-titulo">Fotos de cada sección</h2>
-      <div class="ancho fotos-secciones">${foto('pFirma', p.foto_firma, 'La firma')}${foto('pServ', p.foto_servicios, 'Servicios')}${foto('pCifras', p.foto_cifras, 'Cifras (fondo)')}${foto('pArt', p.foto_articulos, 'Artículos')}</div>
-      <div class="ancho"><p class="sub-titulo">Fotos de Contacto${nota('van rotando')}</p>${lista('pContacto', p.fotos_contacto || [])}</div>
+      <div class="ancho fotos-secciones">${foto('pServ', p.foto_servicios, 'Servicios')}${foto('pCifras', p.foto_cifras, 'Cifras (fondo)')}${foto('pArt', p.foto_articulos, 'Artículos')}</div>
+      <div class="ancho"><h2 class="sub-titulo">Contacto${nota('van rotando')}</h2>${lista('pContacto', p.fotos_contacto || [])}</div>
       ${pie('portada')}</form>`;
     let arrastrada = null;
     v.onclick = (e) => {
@@ -401,8 +362,8 @@
     alGuardar(v, (listo) => {
       const columnas = [0, 1, 2].map((i) => fotoVal('pCol' + i));
       if (columnas.some((x) => !x)) { toast('La portada necesita las tres fotos'); listo(); return; }
-      hacer('Fotos guardadas: ya se ven en el sitio', () => guardarClave('portada', { sello: val('pSello'), bajada: val('pBaj'), columnas, fotos: p.fotos || [], foto_firma: fotoVal('pFirma'),
-        foto_servicios: fotoVal('pServ'), foto_cifras: fotoVal('pCifras'), foto_articulos: fotoVal('pArt'), fotos_contacto: leerLista('pContacto') }), listo);
+      hacer('Fotos guardadas: ya se ven en el sitio', () => guardarClave('portada', Object.assign({}, p, { columnas,
+        foto_servicios: fotoVal('pServ'), foto_cifras: fotoVal('pCifras'), foto_articulos: fotoVal('pArt'), fotos_contacto: leerLista('pContacto') })), listo);
     });
   };
 
@@ -410,10 +371,10 @@
   VISTAS.equipo = (v) => {
     const xs = db.equipo;
     v.innerHTML = `<section class="bloque"><div class="bloque-cab"><h2>${xs.length} personas en el sitio</h2><button class="btn btn-oro" id="mNuevo">${ico('mas')}Agregar persona</button></div>
-      <ul class="serv-lista">${xs.map((m, i) => `<li>
-        <span class="serv-orden"><button type="button" class="btn-mini" data-mover="${i}:-1" ${i ? '' : 'disabled'} aria-label="Subir">${ico('arriba')}</button><button type="button" class="btn-mini" data-mover="${i}:1" ${i < xs.length - 1 ? '' : 'disabled'} aria-label="Bajar">${ico('abajo')}</button></span>
-        <span class="serv-img redonda">${m.foto ? `<img src="${esc(ver(m.foto))}" alt="">` : `<b>${iniciales(m.nombre)}</b>`}</span>
-        <button type="button" class="serv-txt" data-m="${i}"><strong>${esc(m.nombre)}</strong><small>${esc(m.cargo)}${m.bio ? '' : ' · <span class="rojo">sin perfil</span>'}</small></button>
+      <ul class="eq-fotos">${xs.map((m, i) => `<li>
+        <button type="button" class="eq-foto" data-m="${i}" aria-label="Editar a ${esc(m.nombre)}">${m.foto ? `<img src="${esc(ver(m.foto))}" alt="">` : `<b>${iniciales(m.nombre)}</b>`}<span>Editar</span></button>
+        <strong>${esc(m.nombre)}</strong><small>${esc(m.cargo)}</small>
+        <div class="eq-mover"><button type="button" class="btn-mini" data-mover="${i}:-1" ${i ? '' : 'disabled'} aria-label="Mover antes">${ico('volver')}</button><button type="button" class="btn-mini voltea" data-mover="${i}:1" ${i < xs.length - 1 ? '' : 'disabled'} aria-label="Mover después">${ico('volver')}</button>${m.bio ? '' : '<em>Falta el perfil</em>'}</div>
       </li>`).join('')}</ul></section>`;
     const guardarEquipo = (lista, ok) => hacer(ok, () => guardarClave('equipo', lista));
     v.onclick = (e) => {
@@ -450,7 +411,7 @@
   const chipArt = (a) => `<b class="chip ${a.publicado ? 'art-pub' : 'art-borrador'}">${a.publicado ? 'En el sitio' : 'Borrador'}</b>`;
   VISTAS.articulos = (v) => {
     const arts = db.articulos, pub = arts.filter((a) => a.publicado).length;
-    v.innerHTML = `<div class="stats">${stat(pub, 'Publicados en el sitio', 'articulos')}${stat(arts.length - pub, 'Borradores sin publicar', 'firma')}</div>
+    v.innerHTML = `<div class="stats">${stat(pub, 'Publicados en el sitio', 'articulos')}${stat(arts.length - pub, 'Borradores sin publicar', 'articulos')}</div>
       <section class="bloque"><div class="bloque-cab"><h2>Tus artículos</h2><button class="btn btn-oro" id="aNuevo">${ico('mas')}Escribir artículo</button></div>
       ${arts.length ? `<ul class="tareas">${arts.map((a) => `<li><span data-art="${esc(a.id)}" tabindex="0"><strong>${esc(a.titulo)}</strong><small>${esc(temaDe(a))} · ${a.publicado ? 'publicado el ' + fd(a.publicado_en || a.actualizado) : 'editado ' + hace(a.actualizado)}</small></span>${chipArt(a)}</li>`).join('')}</ul>`
         : `<div class="vacio-caja">Aún no hay artículos. Pulsa <strong>Escribir artículo</strong>, escribe el título y el texto, y con un clic queda publicado en el sitio.<br>Mientras no publiques ninguno, el sitio sigue mostrando los temas de ejemplo.</div>`}</section>`;
@@ -619,6 +580,7 @@
     $('#app').hidden = true; $('#acceso').hidden = false;
   });
   $('#menuMovil').addEventListener('click', () => $('#lateral').classList.toggle('abierto'));
+  document.addEventListener('click', (e) => { if (!e.target.closest('#lateral, #menuMovil')) $('#lateral').classList.remove('abierto'); });
 
   // Pantalla para crear la contraseña (la escribe solo la persona; nunca se guarda en el navegador)
   function pantallaClave(tipo, u) {
