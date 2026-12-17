@@ -14,7 +14,7 @@
   const lineas = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const aSlug = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70);
 
-  const ROLES = { admin: 'Administrador', abogado: 'Abogado', asistente: 'Asistente' };
+  const ROLES = { admin: 'Administrador', abogado: 'Abogado', contador: 'Contador', asistente: 'Asistente' };
   const C = window.LITIGAR_CONFIG || {};
   const CONFIGURADO = !!(C.supabaseUrl && C.supabaseKey);
   let db = null, ses = null, yo = null;
@@ -482,7 +482,7 @@
     $('[data-copiar]', d).onclick = (e) => (navigator.clipboard ? navigator.clipboard.writeText(en.url) : Promise.reject()).then(() => { e.target.textContent = '¡Copiado!'; },
       () => { $('.enlace-caja', d).select(); toast('Selecciónalo y cópialo con Ctrl+C'); });
   }
-  const DESC_ROL = [['asistente', 'Asistente', 'Edita el contenido del sitio y publica artículos.'], ['abogado', 'Abogado', 'Edita el contenido del sitio y publica artículos.'], ['admin', 'Administrador', 'Lo mismo, y además maneja los accesos al panel.']];
+  const DESC_ROL = [['asistente', 'Asistente', 'Edita el contenido del sitio y publica artículos.'], ['abogado', 'Abogado', 'Edita el contenido del sitio y publica artículos.'], ['contador', 'Contador', 'Edita el contenido del sitio y publica artículos.'], ['admin', 'Administrador', 'Lo mismo, y además maneja los accesos al panel.']];
   function modalInvitar() {
     const d = dialogo('Accesos', 'Invitar a alguien', `
       <label class="campo">Nombre y apellido<input name="nombre" required minlength="2" maxlength="120" autocomplete="off"></label>
