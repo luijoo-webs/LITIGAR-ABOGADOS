@@ -277,7 +277,7 @@
     const art = arts.find((x) => x.titulo === b.dataset.art); if (!art) return;
     const min = Math.max(1, Math.round(String(art.contenido || art.resumen || '').split(/\s+/).length / 200));
     abrirCajon(`<p class="eyebrow">${esc(art.cat)} · ${fecha(art.fecha)} · ${min} min</p><h2 id="cajonTitulo">${esc(art.titulo)}</h2>${art.resumen ? `<p><strong>${esc(art.resumen)}</strong></p>` : ''}${String(art.contenido || '').split(/\n\s*\n/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}
-      ${botonWa(`Hola, leí el artículo «${art.titulo}» y quiero asesoría.`, 'Consultar sobre este tema', 'btn-tinta')}`);
+      ${botonWa(`Hola, leí el artículo «${art.titulo}» y quiero asesoría.`, 'Consultar sobre este tema', 'btn-tinta')}<p class="nota-prov">Información orientativa; no reemplaza la revisión de tu caso.</p>`);
   });
 
   /* ===== Contacto, preguntas y pie ===== */
