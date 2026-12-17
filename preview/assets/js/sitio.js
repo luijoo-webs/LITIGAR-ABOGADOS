@@ -346,13 +346,11 @@
   }
 
   /* ===== Formulario de cita o cotización: arma el mensaje y abre WhatsApp ===== */
-  const cf = $('#citaForm'), cErr = $('#citaError'), cFecha = $('#c-fecha'), hoy = new Date();
-  const iso = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  cFecha.min = iso(hoy); cFecha.max = iso(new Date(+hoy + 120 * 864e5));
+  const cf = $('#citaForm'), cErr = $('#citaError');
   const esCita = () => $('input[name=tipo]:checked', cf).value === 'cita';
   function pintarTipo() {
     $('#soloCita').hidden = !esCita(); cf.classList.toggle('es-cotizacion', !esCita());
-    $('#citaNota').textContent = 'Los campos con * son obligatorios.' + (esCita() ? ' La fecha es una preferencia; la cita queda confirmada cuando el equipo te responda.' : '');
+    $('#citaNota').textContent = 'Los campos con * son obligatorios.' + (esCita() ? ' El día y la hora se acuerdan por WhatsApp.' : '');
   }
   cf.addEventListener('change', (e) => { if (e.target.name === 'tipo') pintarTipo(); }); pintarTipo();
   cf.addEventListener('submit', (e) => {
@@ -361,7 +359,6 @@
     const falla = [['c-nombre', v('c-nombre').length >= 3, 'Escribe tu nombre y apellido.'],
       ['c-correo', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('c-correo')), 'Revisa el correo electrónico.'],
       ['c-tel', /^[+\d\s()-]{7,20}$/.test(v('c-tel')), 'Revisa el número de teléfono.'],
-      ['c-fecha', !esCita() || cFecha.validity.valid, 'Elige una fecha desde hoy y dentro de los próximos cuatro meses.'],
       ['c-mensaje', v('c-mensaje').length >= 10, 'Cuéntanos brevemente tu caso en el mensaje.'],
       ['c-consent', $('#c-consent').checked, 'Debes autorizar el tratamiento de datos para continuar.']].find(([, ok]) => !ok);
     $$('.campo.mal', cf).forEach((x) => x.classList.remove('mal'));
@@ -370,7 +367,7 @@
     const msg = [`*Solicitud desde la página web: ${esCita() ? 'agendar cita' : 'cotización'}*`, '',
       `*Nombre:* ${v('c-nombre')}`, `*Teléfono:* ${v('c-tel')}`, `*Correo:* ${v('c-correo')}`,
       ...(carrito.length ? ['', '*Servicios de interés:*', ...carrito.map((x) => `- ${x.tema} (${x.area})`)] : []),
-      ...(esCita() ? ['', `*Modalidad:* ${$('input[name=modalidad]:checked', cf).value}`, `*Fecha preferida:* ${cFecha.value ? fecha(cFecha.value) : 'Sin preferencia'}`, `*Franja:* ${v('c-franja') || 'Sin preferencia'}`] : []),
+      ...(esCita() ? ['', `*Modalidad:* ${$('input[name=modalidad]:checked', cf).value}`] : []),
       '', '*Mi caso:*', v('c-mensaje'), '', 'Autorizo el tratamiento de mis datos personales para atender esta solicitud.'].join('\n');
     // Aquí no se sabe si la persona pulsó enviar en WhatsApp: se conserva todo y puede abrirlo de nuevo
     const listo = $('#citaListo');
