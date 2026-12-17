@@ -61,6 +61,7 @@ button { cursor: pointer; }
 .pequeno { font-size: .86rem; margin-top: 8px; }
 .nota-prov { font-size: .8rem; color: var(--gris-2); margin: 0; }
 .nota-prov::before { content: "● "; color: var(--oro); font-size: .6rem; vertical-align: 2px; }
+.btn + .nota-prov { margin-top: 18px; }
 .nota-prov.claro { color: var(--claro-2); }
 .cabeza-seccion { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px 48px; flex-wrap: wrap; margin-bottom: clamp(32px, 4.5vw, 56px); }
 .cabeza-seccion h2 { margin: 0; max-width: 18ch; }
