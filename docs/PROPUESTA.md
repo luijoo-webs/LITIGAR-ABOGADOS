@@ -34,7 +34,7 @@ Sitio analizado: pelaezabogadosyasociados.com.
   - Mencionadas en los posts: Derecho de Familia, Derecho Laboral, Derecho Civil y Seguridad Social
   - Por los temas que publican: Tributario y declaración de renta
   - En el preview figuran como **provisionales**.
-- **Contacto que aparece en los posts:** 315 050 6085, 318 239 1588, info@litigar.co y el enlace de WhatsApp que entregó el cliente.
+- **Contacto que aparece en los posts:** 315 050 6085, info@litigar.co y el enlace de WhatsApp que entregó el cliente.
 - **Falta verificar:**
   - www.litigar.com responde sin contenido legible y litigar.co da error 404.
   - El logo disponible mide 150 px. Para producción hace falta el archivo vectorial.

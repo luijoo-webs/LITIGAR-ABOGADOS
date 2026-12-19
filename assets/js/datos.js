@@ -4,7 +4,7 @@
   const contacto = {
     whatsapp: '573150506085', // número que recibe los mensajes (con 57 delante); se cambia en el panel → Contacto
     mensaje: 'Hola, quiero recibir información sobre los servicios de Litigar.',
-    telefonos: ['315 050 6085', '318 239 1588'],
+    telefonos: ['315 050 6085'],
     correo: 'info@litigar.co',
     ciudad: 'Sede en Valledupar · virtual en todo el país',
     direccion: '', // la firma prefiere no publicar dirección

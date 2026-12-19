@@ -1,0 +1,5 @@
+# El panel lleva noindex en su página; no se bloquea aquí para que Google pueda leerlo
+User-agent: *
+Allow: /
+
+Sitemap: https://litigar.co/sitemap.xml

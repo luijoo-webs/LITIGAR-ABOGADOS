@@ -1,0 +1,2 @@
+# GitHub Pages: no publicar en litigar.co los archivos internos del proyecto
+exclude: [README.md, docs, supabase]
